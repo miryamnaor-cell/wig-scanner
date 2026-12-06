@@ -214,7 +214,10 @@ const SHEETS = [
   { name: 'לתצוגה',         gid: TO_DISPLAY_GID },
   { name: 'למגירה',         gid: TO_DRAWER_GID },
   { name: 'Bin List',       gid: BIN_GID },
-  { name: 'Ideal Display List', gid: DISPLAY_PLAN_GID }   // optional: if it cannot be read, cards just show no wall
+  { name: 'Ideal Display List', gid: DISPLAY_PLAN_GID },  // optional: if it cannot be read, cards just show no wall
+  // optional: where wigs were actually put on display (A = S/N, B = wall, C = planned wall). Written by apps-script/Code.gs;
+  // the tab is read by name, and does not exist until the first wall has been recorded.
+  { name: 'Display Record', gid: '', extra: '&sheet=Display%20Record' }
 ];
 
 // ---- Which drawers exist -------------------------------------------------------------------------
@@ -238,6 +241,24 @@ function wigBanner(id) {
   return `<div class="wig-banner"><span class="lbl">מספר פאה</span><span class="num">${id}</span></div>`;
 }
 let lastLookupId = '';   // for the "try again" button, now that the box is cleared
+
+// Walls: a typed wall must be one that exists in the display plan (Ideal Display List). If that tab could not be read,
+// any 1-2 digit number is accepted.
+const knownWalls = new Set();
+function normalizeWall(text) { return String(text == null ? '' : text).trim().replace(/^0+(?=\d)/, ''); }
+function isValidWall(text) {
+  const w = normalizeWall(text);
+  return /^\d{1,2}$/.test(w) && (knownWalls.size === 0 || knownWalls.has(w));
+}
+// Records where a wig was put on display (wall = '' clears the record, e.g. when it goes into a drawer).
+// It goes through the same phone queue as the scan log, to the same Apps Script.
+function logWall(wigId, plannedWall, wall) {
+  if (!LOG_URL || !wigId) return;
+  const q = loadScanQueue();
+  q.push({ type: 'wall', wig: String(wigId), wall: String(wall), planned: String(plannedWall || ''), timestamp: new Date().toISOString() });
+  saveScanQueue(q);
+  flushScanQueue();
+}
 
 function normalizeDrawer(text) {
   return (text || '').trim().toUpperCase().replace(/[\s-]/g, '');
@@ -305,13 +326,13 @@ function csvUrl(gid, extra) {
   // gviz/tq is Google's public query endpoint for Sheets — unlike /export?format=csv
   // (built for the Sheets UI's own download button), this one is served with CORS
   // headers that allow cross-origin fetch() from another website.
-  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${gid}${extra || ''}&t=${Date.now()}`;
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv${gid ? '&gid=' + gid : ''}${extra || ''}&t=${Date.now()}`;
 }
 
 // Fetches one sheet and reports back either { rows } or { error } — never throws,
 // so one broken tab/permission doesn't take down the whole lookup silently.
-async function fetchCSV(name, gid) {
-  const url = csvUrl(gid);
+async function fetchCSV(name, gid, extra) {
+  const url = csvUrl(gid, extra);
   try {
     const res = await fetch(url);
     if (!res.ok) {
@@ -380,8 +401,8 @@ async function lookup(idArg) {
 
   resultDiv.innerHTML = `<div class="loading-card">${wigBanner(id)}<div class="spinner"></div>טוענת נתונים...</div>`;
 
-  const [[inventoryRes, washRes, toDisplayRes, toDrawerRes, binRes, displayPlanRes]] = await Promise.all([
-    Promise.all(SHEETS.map(s => fetchCSV(s.name, s.gid))),
+  const [[inventoryRes, washRes, toDisplayRes, toDrawerRes, binRes, displayPlanRes, displayRecordRes]] = await Promise.all([
+    Promise.all(SHEETS.map(s => fetchCSV(s.name, s.gid, s.extra))),
     loadBinRange()          // which drawers exist (the "Bin Range" tab); never stops a lookup
   ]);
 
@@ -397,6 +418,14 @@ async function lookup(idArg) {
   const toDrawerRows   = toDrawerRes.rows;
   const binRows        = binRes.rows;
   const displayPlanRows = displayPlanRes.error ? [] : displayPlanRes.rows;   // where each wig should be on display
+  // Where it was actually put. Until the tab exists, the sheet answers a missing tab name with its FIRST tab instead,
+  // so only use it when its header row really is "S/N, Wall".
+  const recHead = (!displayRecordRes.error && displayRecordRes.rows[0]) || [];
+  const displayRecordRows = (String(recHead[0] || '').trim() === 'S/N' && String(recHead[1] || '').trim() === 'Wall') ? displayRecordRes.rows : [];
+
+  // Which walls exist right now (for the typed wall)
+  knownWalls.clear();
+  displayPlanRows.slice(1).forEach(r => { const w = normalizeWall(r[0]); if (/^\d{1,2}$/.test(w)) knownWalls.add(w); });
 
   // Which drawer names exist right now (see isValidDrawer)
   knownDrawers.clear();
@@ -441,6 +470,9 @@ async function lookup(idArg) {
     const wallSection = wallMatch ? (wallMatch[3] || '').trim() : '';
     const wallText = plannedWall ? `קיר ${plannedWall}${wallSection ? ' — ' + wallSection : ''}` : '';
     if (wallText) drawerRows.push(['אמורה להיות בתצוגה', wallText]);
+    // Display Record (A = S/N, B = wall it was put on, C = planned wall)
+    const recMatch = displayRecordRows.slice(1).find(r => r[0] && r[0].trim() === id);
+    const recordedWall = recMatch ? normalizeWall(recMatch[1]) : '';
     if (washMatch && (washMatch[1] || '').trim() === 'מגירה') {
       const placedD = (washMatch[2] || '').trim();
       placedDrawer = placedD;
@@ -464,6 +496,12 @@ async function lookup(idArg) {
     if (inWash) { currentLocation = 'בחפיפה'; locType = 'wash'; }
     else if (inventoryLoc === 'STORAGE') { currentLocation = 'באחסון'; locType = 'storage'; }
 
+    // On display: where it was actually put, next to where it should be
+    if (locType === 'none' && recordedWall !== '') {
+      const wallDiffers = plannedWall !== '' && recordedWall !== plannedWall;
+      drawerRows.push(['מקום בפועל', wallDiffers ? `קיר ${recordedWall} ⚠ לא בקיר המתוכנן` : `קיר ${recordedWall}`]);
+    }
+
     // 4. The two action lists: "לתצוגה" = move to display, "למגירה" = move to a drawer
     // (col A = S/N, col B = action, col C = drawer, col D = wig code, col E = drawer group)
     const displayMatch = toDisplayRows.slice(1).find(r => r[0] && r[0].trim() === id);
@@ -485,7 +523,7 @@ async function lookup(idArg) {
       if (!nowDrawer) toDisplayRowsInfo.push(['נמצאת עכשיו במגירה', 'לא ידועה']);
       if (wallText) toDisplayRowsInfo.push(['מקום בתצוגה', wallText]);
       showResult(id, 'action', 'העברה לתצוגה', currentLocation, desc, 'פאה בתצוגה', nowDrawer, false, currentLocation, 'נמצאת עכשיו במגירה', '',
-        toDisplayRowsInfo, plannedWall ? `להעביר לתצוגה — קיר ${plannedWall}` : 'להעביר לתצוגה', wallText);
+        toDisplayRowsInfo, plannedWall ? `להעביר לתצוגה — קיר ${plannedWall}` : 'להעביר לתצוגה', wallText, undefined, null, plannedWall);
     } else if (drawerMatch && !listLagDrawer) {
       const desc = (drawerMatch[3] || '').trim();
       const loc  = (drawerMatch[2] || '').trim() || shouldBeIn;
@@ -517,19 +555,23 @@ async function lookup(idArg) {
         const d = placedDrawer || shouldBeIn;
         homeInfo = d ? { value: `מגירה ${d}`, sub: '' } : { value: 'מגירה', sub: 'המגירה לא ידועה' };
       } else if (locType === 'none') {
+        // Always the planned wall (Nadine's rule). If it was recorded on another wall, a row below says so, and the
+        // buttons let staff record that it went back to the planned wall, or to another wall.
         homeInfo = plannedWall !== '' ? { value: `קיר ${plannedWall}`, sub: wallSection } : { value: 'תצוגה', sub: 'הקיר לא ידוע' };
+        homeInfo.recordedWall = recordedWall;
       }
       if (homeInfo) {
         // The box says it, so do not also show rows that point somewhere else (wall vs drawer) or just repeat it.
         // A drawer row stays only when it adds something: the planned drawer differs from where it was placed.
         cardRows = drawerRows.filter(([label, value]) => {
           if (label === 'אמורה להיות בתצוגה') return false;
+          if (label === 'מקום בפועל') return /⚠/.test(value) || plannedWall === '';
           if (label === 'אמורה להיות במגירה') return locType === 'storage' && placedDrawer !== '' && placedDrawer !== shouldBeIn;
           if (label === 'נמצאת במגירה') return /⚠/.test(value);
           return true;
         });
       }
-      showResult(id, locType === 'wash' ? 'wash' : locType === 'storage' ? 'storage' : 'none', noActionText, currentLocation, '', null, null, false, '', '', shouldBeIn, cardRows, washTitle, wallText, washMode, homeInfo);
+      showResult(id, locType === 'wash' ? 'wash' : locType === 'storage' ? 'storage' : 'none', noActionText, currentLocation, '', null, null, false, '', '', shouldBeIn, cardRows, washTitle, wallText, washMode, homeInfo, plannedWall);
     }
 
   } catch(e) {
@@ -564,7 +606,7 @@ function showLoadError(failed) {
 // displayTitle: the heading shown on the card. `mainText` is also what is sent to Boost as `action`, so it cannot be reworded.
 // wallText: where it should be on display ("קיר 7 — section"), shown in the confirmation after a move to display.
 // washMode: 'drawer' | 'display' | 'unplanned' — what the plan says for a wig coming out of wash.
-function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLoc, soldAndWash, webhookCurrentLoc, locLabel, plannedDrawer, drawerRows, displayTitle, wallText, washMode, homeInfo) {
+function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLoc, soldAndWash, webhookCurrentLoc, locLabel, plannedDrawer, drawerRows, displayTitle, wallText, washMode, homeInfo, plannedWall) {
   locLabel = locLabel || 'מגירה';
   webhookCurrentLoc = webhookCurrentLoc || currentLocation || '';
   const cls = `c-${type}`;
@@ -580,7 +622,10 @@ function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLo
   const isDisplay = zohoVal === 'פאה בתצוגה';
   const confirmCls = isDisplay ? 'display' : '';
   // The call for "it is now on display": same words for Boost as always, plus the wall to show in the confirmation
-  const dispCall = btn => `confirmAction('${id}','פאה בתצוגה','העברה לתצוגה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}','','','${btn || ''}','${encodeURIComponent(wallText || '')}')`;
+  const dispCall = btn => `confirmAction('${id}','פאה בתצוגה','העברה לתצוגה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}','','','${btn || ''}','${encodeURIComponent(wallText || '')}','${encodeURIComponent(plannedWall || '')}','${encodeURIComponent(plannedWall || '')}')`;
+  const wallOption = (linkText) => `
+      <button class="btn-move-subtle" id="otherWallLink" onclick="showOtherWall()">${linkText}</button>
+      ${wallPickerHtml(id, desc, webhookCurrentLoc, plannedWall)}`;
 
   let html = `
     <div class="result-card ${cls}">
@@ -628,7 +673,7 @@ function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLo
       <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
     } else {
       html += `
-      <button class="btn-confirm display" id="confirmBtn" onclick="${dispCall('confirmBtn')}">✓ העברתי לתצוגה</button>
+      <button class="btn-confirm display" id="confirmBtn" onclick="${dispCall('confirmBtn')}">${plannedWall ? '✓ הנחתי בקיר ' + plannedWall : '✓ העברתי לתצוגה'}</button>${wallOption(plannedWall ? 'הונחה בקיר אחר' : 'הונחה בקיר — הקלידי איזה')}
       <button class="${washMode === 'unplanned' ? 'btn-confirm' : 'btn-move-subtle'}" id="otherDrawerLink"${washMode === 'unplanned' ? ' style="margin-top:8px;"' : ''} onclick="showOtherDrawer()">${washMode === 'unplanned' ? '✓ הנחתי במגירה — הקלידי איזו' : 'היא הולכת למגירה — הקלידי איזו'}</button>
       ${drawerPickerHtml(`'${id}','פאה במגירה','העברה לאחסון','${enc(desc)}','','${webhookCurrentLoc}',''`, '', 'באיזו מגירה הונחה הפאה? ' + drawerHint())}
       <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
@@ -643,8 +688,18 @@ function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLo
       ${drawerPickerHtml(fixArgs, '', 'באיזו מגירה הפאה נמצאת עכשיו? ' + drawerHint(), '✓ עדכני את המגירה')}
       <button class="btn-move-subtle" id="confirmBtn" onclick="${dispCall('confirmBtn')}">העברי לתצוגה</button>`;
   } else if (type === 'none') {
+    // On display, in its right place. If it was recorded on another wall, putting it back on the planned wall must be
+    // recorded too; otherwise "leave it" writes nothing. Another wall is always typed and recorded (Apps Script only:
+    // it stays on display, so nothing changes for Boost).
+    const recWall = (homeInfo && homeInfo.recordedWall) || '';
+    const backToPlan = plannedWall !== '' && recWall !== '' && recWall !== plannedWall;
+    html += backToPlan
+      ? `<button class="btn-stay" id="confirmBtn" onclick="recordWallOnly('${id}','${plannedWall}','${plannedWall}')">✓ החזרתי לקיר ${plannedWall}</button>`
+      : `<button class="btn-stay" onclick="reset()">✓ השאירי כמו שזה</button>`;
     html += `
-      <button class="btn-stay" onclick="reset()">✓ השאירי כמו שזה</button>
+      <button class="btn-move-subtle" id="otherWallLink" onclick="showOtherWall()">${plannedWall ? 'הוחזרה לקיר אחר' : 'נמצאת בקיר — הקלידי איזה'}</button>
+      ${wallPickerHtml(id, desc, webhookCurrentLoc, plannedWall, true, backToPlan ? 'החזרתי לקיר ' + plannedWall : 'השאירי כמו שזה')}`;
+    html += `
       <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">העברי לאחסון</button>
       ${drawerPickerHtml(`'${id}','פאה במגירה','להעביר לאחסון','${encodeURIComponent(desc)}','','${webhookCurrentLoc}',''`, '')}`;
   } else if (zohoVal && plannedDrawer) {
@@ -662,7 +717,7 @@ function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLo
       <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">היא הולכת למגירה אחרת — הקלידי איזו</button>
       ${drawerPickerHtml(`'${id}','פאה במגירה','עדכון מגירה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}',''`, '', 'באיזו מגירה הפאה נמצאת עכשיו? ' + drawerHint(), '✓ עדכני את המגירה')}` : '';
     html += `
-      <button class="btn-confirm ${confirmCls}" id="confirmBtn" onclick="confirmAction('${id}','${zohoVal}','${mainText}','${encodeURIComponent(desc)}','${encodeURIComponent(helperLoc || '')}','${webhookCurrentLoc}','','','','${isDisplay ? encodeURIComponent(wallText || '') : ''}')">✓ אישור — ביצעתי את הפעולה</button>${otherDrawer}
+      <button class="btn-confirm ${confirmCls}" id="confirmBtn" onclick="confirmAction('${id}','${zohoVal}','${mainText}','${encodeURIComponent(desc)}','${encodeURIComponent(helperLoc || '')}','${webhookCurrentLoc}','','','','${isDisplay ? encodeURIComponent(wallText || '') : ''}','${isDisplay ? encodeURIComponent(plannedWall || '') : ''}','${isDisplay ? encodeURIComponent(plannedWall || '') : ''}')">${isDisplay && plannedWall ? '✓ הנחתי בקיר ' + plannedWall : '✓ אישור — ביצעתי את הפעולה'}</button>${isDisplay ? wallOption(plannedWall ? 'הונחה בקיר אחר' : 'הונחה בקיר — הקלידי איזה') : ''}${otherDrawer}
       <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
   } else {
     html += `<button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>`;
@@ -711,17 +766,77 @@ function confirmOtherDrawer(wigId, zohoValue, action, descEnc, locEnc, currentLo
   confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc, encodeURIComponent(chosen), 'confirmOtherBtn');
 }
 
+// The hidden "which wall?" box + confirm button (shown by showOtherWall). The ids are different from the drawer box,
+// because a card can have both.
+// recordOnly: the wig is already on display and only its wall is recorded (no Boost message).
+// planButton: the label of the button to use for the planned wall (named in the message if it is typed).
+function wallPickerHtml(id, desc, currentLoc, plannedWall, recordOnly, planButton) {
+  const go = recordOnly
+    ? `recordWallOnly('${id}','${plannedWall || ''}','')`
+    : `confirmOtherWall('${id}','${encodeURIComponent(desc)}','${currentLoc}','${encodeURIComponent(plannedWall || '')}')`;
+  return `
+      <div id="otherWallBox" class="drawer-pick" style="display:none;">
+        <label class="field-label" for="wallInput">${recordOnly ? 'על איזה קיר הפאה עכשיו?' : 'על איזה קיר הונחה הפאה?'} (מספר הקיר)</label>
+        <input id="wallInput" type="text" inputmode="numeric" maxlength="2" autocomplete="off" spellcheck="false"
+               oninput="checkWallInput('${plannedWall || ''}','${planButton || ''}')" />
+        <div id="wallError" class="drawer-error"></div>
+        <button class="btn-confirm display" id="confirmWallBtn" disabled onclick="${go}">${recordOnly ? '✓ הפאה בקיר שהוקלד' : '✓ הנחתי בקיר שהוקלד'}</button>
+      </div>`;
+}
+// Record only where a displayed wig is (wall given, or typed in the wall box). Queued like the scan log, so no signal is fine.
+function recordWallOnly(wigId, plannedWall, wall) {
+  if (wall === '') {
+    wall = normalizeWall(document.getElementById('wallInput').value);
+    if (!isValidWall(wall)) return;
+  }
+  logWall(wigId, plannedWall, wall);
+  const offPlan = plannedWall !== '' && wall !== plannedWall;
+  resultDiv.innerHTML = `
+      <div class="result-card c-success" style="text-align:center;">
+        ${wigBanner(wigId)}
+        <span class="status-badge">נרשם</span>
+        <div class="result-action" style="font-size:26px;">✓ הפאה בקיר ${wall}</div>
+        ${offPlan ? `<div class="detail-row"><span class="dk">קיר מתוכנן</span><span class="dv">קיר ${plannedWall}</span></div>` : ''}
+        <button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>
+      </div>`;
+  clearTimeout(resetTimer);
+  resetTimer = setTimeout(reset, 5000);
+}
+
+function showOtherWall() {
+  document.getElementById('otherWallLink').style.display = 'none';
+  document.getElementById('otherWallBox').style.display = 'block';
+  document.getElementById('wallInput').focus();
+}
+function checkWallInput(planned, planButton) {
+  const w = normalizeWall(document.getElementById('wallInput').value);
+  const err = document.getElementById('wallError');
+  let message = '';
+  if (w !== '' && !isValidWall(w)) message = knownWalls.size ? 'קיר לא קיים — קירות: ' + [...knownWalls].sort((a, b) => a - b).join(', ') : 'קיר לא קיים';
+  else if (planned !== '' && w === planned) message = 'זה הקיר המתוכנן — לחצי על "' + (planButton || 'הנחתי בקיר ' + planned) + '"';
+  err.textContent = message;
+  document.getElementById('confirmWallBtn').disabled = !(isValidWall(w) && w !== planned);
+}
+function confirmOtherWall(wigId, descEnc, currentLoc, plannedWallEnc) {
+  const w = normalizeWall(document.getElementById('wallInput').value);
+  if (!isValidWall(w)) return;
+  confirmAction(wigId, 'פאה בתצוגה', 'העברה לתצוגה', descEnc, '', currentLoc, '', '', 'confirmWallBtn', '', plannedWallEnc, encodeURIComponent(w));
+}
+
 let resetTimer = null;   // auto-clears the "sent" card; cancelled as soon as a new wig is looked up
 
 // plannedEnc / actualEnc: only for "move to a drawer" — the drawer the list asked for and the drawer it was really put in.
-// placeEnc: only for moves to display — the wall it belongs on, shown in the confirmation (not sent to Boost).
-async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc, actualEnc, btnId, placeEnc) {
+// placeEnc: only for moves to display — the wall (and section) it belongs on, shown in the confirmation.
+// plannedWallEnc / actualWallEnc: only for moves to display — the wall the plan says and the wall it was really put on.
+async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc, actualEnc, btnId, placeEnc, plannedWallEnc, actualWallEnc) {
   const btn  = document.getElementById(btnId || 'confirmBtn');
   const desc = decodeURIComponent(descEnc);
   const loc  = decodeURIComponent(locEnc);
   const plannedDrawer = plannedEnc ? decodeURIComponent(plannedEnc) : '';
   const actualDrawer  = actualEnc ? decodeURIComponent(actualEnc) : '';
   const placeText     = placeEnc ? decodeURIComponent(placeEnc) : '';
+  const plannedWall   = plannedWallEnc ? decodeURIComponent(plannedWallEnc) : '';
+  const actualWall    = actualWallEnc ? decodeURIComponent(actualWallEnc) : '';
   const originalLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'שולחת...';
@@ -735,9 +850,16 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
         planned_drawer: plannedDrawer,
         actual_drawer: actualDrawer,
         drawer_changed: !!(plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer),
+        planned_wall: plannedWall,
+        actual_wall: actualWall,
+        wall_changed: !!(plannedWall && actualWall && plannedWall !== actualWall),
         timestamp: new Date().toISOString()
       })
     });
+    // Remember where it went on display; a move into a drawer clears the wall record
+    if (actualWall !== '') logWall(wigId, plannedWall, actualWall);
+    else if (actualDrawer) logWall(wigId, '', '');
+
     // Say clearly where the wig went (the drawer, when there is one)
     let where = '';
     if (actualDrawer) where = action === 'עדכון מגירה' ? `המגירה עודכנה: ${actualDrawer}` : `הפאה הועברה למגירה ${actualDrawer}`;
@@ -745,8 +867,11 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
     else if (zohoValue === 'פאה במגירה') where = 'הפאה הועברה לאחסון';
     const plannedNote = (plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer)
       ? `<div class="detail-row"><span class="dk">מגירה מתוכננת</span><span class="dv">${plannedDrawer}</span></div>` : '';
-    const placeNote = (!actualDrawer && zohoValue === 'פאה בתצוגה' && action !== 'מחיקת סטטוס חפיפה' && placeText)
-      ? `<div class="detail-row"><span class="dk">מקום בתצוגה</span><span class="dv">${placeText}</span></div>` : '';
+    const wallShown = actualWall !== '' ? ((actualWall === plannedWall && placeText) ? placeText : `קיר ${actualWall}`) : placeText;
+    const placeNote = (!actualDrawer && zohoValue === 'פאה בתצוגה' && action !== 'מחיקת סטטוס חפיפה' && wallShown)
+      ? `<div class="detail-row"><span class="dk">מקום בתצוגה</span><span class="dv">${wallShown}</span></div>` : '';
+    const wallPlannedNote = (actualWall !== '' && plannedWall !== '' && actualWall !== plannedWall)
+      ? `<div class="detail-row"><span class="dk">קיר מתוכנן</span><span class="dv">קיר ${plannedWall}</span></div>` : '';
     resultDiv.innerHTML = `
       <div class="result-card c-success" style="text-align:center;">
         ${wigBanner(wigId)}
@@ -754,6 +879,7 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
         <div class="result-action" style="font-size:26px;">✓ ${where || 'הפעולה נרשמה'}</div>
         ${plannedNote}
         ${placeNote}
+        ${wallPlannedNote}
         <button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>
       </div>`;
     clearTimeout(resetTimer);
