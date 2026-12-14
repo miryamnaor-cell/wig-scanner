@@ -92,6 +92,8 @@ Status mapping (not case-sensitive):
 
 ## Scan log
 
+**Confirmed moves in the Apps Script (trial since 2026-12-14).** Every confirmation is also queued for the Apps Script (`type: "move"`, the same fields as the Boost message). The script has the same five rules as the Boost scenario (`routeOf_` in `apps-script/Code.gs`), with two deliberate differences: a move into a drawer updates the wig's row if it has one instead of adding a second row, and a wig with several rows is left with one. Full Inventory reads a wig's last row, so it shows the same either way. While `TRIAL = true` the script only writes to a copy tab, **`סטטוס פאות - בדיקה`**: before each move it copies the wig's rows from the real tab, then applies the move, so the copy shows what the script would have made of the real tab whether Boost was first or not. Each move adds a row to **`Move Log`** (wig, tapped at, done at, action, was, drawer, route, result, time taken in ms, trial/live). To switch over: `TRIAL = false`, deploy a new version, check the web address says "moves live", stop sending to Boost in the app, then turn the Boost scenario off.
+
 Every wig number that is looked up (typed or scanned, found or not) is added as a row to the **`Scan Log`** tab of the Storage Management sheet (A = wig number, B = time). It is meant for cross-checking a stocktake: `=UNIQUE(A:A)` gives the wigs scanned.
 
 - (The same Apps Script also keeps the `Display Record` tab, see "Where a wig was actually put on display". After changing `Code.gs`, deploy a new version of the existing deployment; opening the web address shows the version, for example "display record v1".)

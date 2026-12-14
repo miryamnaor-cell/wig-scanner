@@ -252,6 +252,13 @@ function isValidWall(text) {
 }
 // Records where a wig was put on display (wall = '' clears the record, e.g. when it goes into a drawer).
 // It goes through the same phone queue as the scan log, to the same Apps Script.
+function logMove(move) {
+  if (!LOG_URL || !move || !move.wig_id) return;
+  const q = loadScanQueue();
+  q.push(Object.assign({ type: 'move' }, move));
+  saveScanQueue(q);
+  flushScanQueue();
+}
 function logWall(wigId, plannedWall, wall) {
   if (!LOG_URL || !wigId) return;
   const q = loadScanQueue();
@@ -841,21 +848,25 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
   btn.disabled = true;
   btn.textContent = 'שולחת...';
   try {
+    const move = {
+      wig_id: wigId, action, zoho_status: zohoValue, description: desc, location: loc,
+      current_location: currentLoc || '',
+      planned_drawer: plannedDrawer,
+      actual_drawer: actualDrawer,
+      drawer_changed: !!(plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer),
+      planned_wall: plannedWall,
+      actual_wall: actualWall,
+      wall_changed: !!(plannedWall && actualWall && plannedWall !== actualWall),
+      timestamp: new Date().toISOString()
+    };
     await fetch(WEBHOOK, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        wig_id: wigId, action, zoho_status: zohoValue, description: desc, location: loc,
-        current_location: currentLoc || '',
-        planned_drawer: plannedDrawer,
-        actual_drawer: actualDrawer,
-        drawer_changed: !!(plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer),
-        planned_wall: plannedWall,
-        actual_wall: actualWall,
-        wall_changed: !!(plannedWall && actualWall && plannedWall !== actualWall),
-        timestamp: new Date().toISOString()
-      })
+      body: JSON.stringify(move)
     });
+    // The same message also goes to the Apps Script (queued like the scan log). During the trial it only updates a
+    // copy of סטטוס פאות, to compare with what Boost does; later it replaces the Boost scenario.
+    logMove(move);
     // Remember where it went on display; a move into a drawer clears the wall record
     if (actualWall !== '') logWall(wigId, plannedWall, actualWall);
     else if (actualDrawer) logWall(wigId, '', '');
