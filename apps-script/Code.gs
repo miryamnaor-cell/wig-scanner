@@ -244,8 +244,7 @@ function flagWig_(data) {
     subject: 'פאה ' + wig + ' נסרקה בחנות אבל רשומה כ-' + status,
     htmlBody: '<div dir="rtl" style="text-align:right;font-family:Arial,sans-serif;font-size:15px;">' +
       '<p>פאה <b>' + esc(wig) + '</b> נסרקה בחנות, אבל במלאי (Master) היא רשומה כ-<b>' + esc(status) + '</b>.</p>' +
-      '<p>זמן: ' + esc(time) + '<br>איך הוזן המספר: ' + esc(method || 'לא ידוע') +
-      '<br>מקום אחרון שנרשם: ' + esc(lastPlace || 'לא נרשם') + '</p>' +
+      '<p>זמן: ' + esc(time) + '<br>איך הוזן המספר: ' + esc(method || 'לא ידוע') + '</p>' +
       (/הוקלד/.test(method) ? '<p>המספר הוקלד, ייתכן שזו טעות הקלדה.</p>' : '') +
       '<p><a href="' + APP_URL + '?id=' + esc(wig) + '">לפתוח את הפאה באפליקציה</a></p></div>'
   });
