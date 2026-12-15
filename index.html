@@ -117,7 +117,7 @@
   .scan-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; color: #fff; }
   .scan-header span { font-size: 15px; font-weight: 500; }
   .scan-close { background: rgba(255,255,255,0.15); border: none; color: #fff; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
-  #qr-reader { flex: 1; width: 100%; }
+  #qr-reader { width: 100%; direction: ltr; }
   #qr-reader video { object-fit: cover; }
   .scan-hint { color: rgba(255,255,255,0.7); text-align: center; font-size: 13px; padding: 12px 16px 20px; }
   .scan-error { color: #ffb3b3; text-align: center; font-size: 13px; padding: 0 16px 16px; }
@@ -1013,12 +1013,18 @@ function showCameraInfo() {
   document.getElementById('scanSwitchBtn').style.display = cameras.length > 1 ? 'block' : 'none';
 }
 
+// The scan box is most of the picture's width: a barcode is read only if the whole of it (with the blank margin at
+// each end) is inside the box, and the old fixed 260 x 160 box cut off any barcode held close to the phone.
+function scanBox(w, h) {
+  return { width: Math.max(50, Math.floor(w * 0.9)), height: Math.max(50, Math.floor(Math.min(h * 0.6, w * 0.5))) };
+}
+
 async function startCamera() {
   const token = ++cameraToken;
   const cam = cameras[cameraIndex];
   await html5QrCode.start(
     cam ? cam.id : { facingMode: 'environment' },
-    { fps: 10, qrbox: { width: 260, height: 160 } },
+    { fps: 10, qrbox: scanBox },
     onScanSuccess,
     () => {} // ignore per-frame "not found" errors
   );
@@ -1085,7 +1091,8 @@ async function openScanner() {
   }
 
   try {
-    html5QrCode = new Html5Qrcode('qr-reader');
+    // Use the phone's own barcode reader where there is one (Android Chrome): faster and better with small barcodes
+    html5QrCode = new Html5Qrcode('qr-reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
     let list = [];
     try { list = await Html5Qrcode.getCameras(); } catch (e) { list = []; }
     cameras = sortCameras(list || []);
