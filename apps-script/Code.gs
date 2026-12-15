@@ -8,8 +8,13 @@
  *  2. Where a wig was put on display      ->  one row per wig in the "Display Record" tab:
  *                                              A = wig number, B = wall, C = planned wall, D = time.
  *     Sending an empty wall removes the wig's row (for example when it goes into a drawer).
- *  3. A confirmed move (the same message the app sends to Boost)  ->  the "סטטוס פאות" rules of the Boost scenario
- *     "Webhooks for wigscanner app to update status", done here instead of in Boost. See MOVE_TARGET below.
+ *  3. A confirmed move  ->  the "סטטוס פאות" rules that the Boost scenario "Webhooks for wigscanner app to update
+ *     status" used to apply (this script replaced it on 2026-12-15). See routeOf_ below.
+ *  4. A wig that is looked up while Master says it is NOT in the store  ->  a row in the "לבדיקה" tab, an email to
+ *     ALERT_EMAILS (once per wig per day), and its wall record is removed.
+ *
+ * The app reads the reply: anything that does not start with "ok" or "ignored" is sent again later.
+ * Also here: cleanDisplayRecord(), run 3 times a day by triggers (installCleanup() creates them, run it once).
  *
  * Only numbers made of digits are accepted; anything else is ignored, so a stray request cannot write
  * anything else into the sheet.
@@ -19,14 +24,21 @@ const LOG_SHEET_NAME = 'Scan Log';
 const WALL_SHEET_NAME = 'Display Record';
 
 // ---- Confirmed moves --------------------------------------------------------------------------------
-// TRIAL: moves are applied to a COPY of סטטוס פאות, so they can be compared with what Boost does to the real tab.
-//        Before each move the wig's rows are copied from the real tab, then the move is applied, so the copy shows
-//        exactly what this script would have made of the real tab (and it does not matter whether Boost was first).
-// LIVE:  set MOVE_TARGET to REAL_STATUS_NAME (and TRIAL to false), deploy a new version, and turn the Boost scenario off.
+// TRIAL (14-15 Dec 2026): moves were applied to a COPY of סטטוס פאות and compared with what Boost did to the real
+//        tab (69 moves, 0 differences). Before each move the wig's rows were copied from the real tab first.
+// LIVE:  TRIAL = false: moves are applied to the real tab. To go back to Boost: turn the Boost scenario on, set
+//        SEND_TO_BOOST = true in the app, and set MOVES_ON = false here.
 const REAL_STATUS_NAME = 'סטטוס פאות';
-const TRIAL = true;
+const TRIAL = false;
+const MOVES_ON = true;
 const MOVE_TARGET = TRIAL ? 'סטטוס פאות - בדיקה' : REAL_STATUS_NAME;
 const MOVE_LOG_NAME = 'Move Log';     // one row per confirmed move: what was done and how long it took
+
+// ---- Wigs looked up while Master says they are not in the store -------------------------------------
+const CHECK_SHEET_NAME = 'לבדיקה';
+const ALERT_EMAILS = ['nadinecohen@wigbox.co.il', 'miryamnaor@wigbox.co.il'];
+const APP_URL = 'https://wigbox.github.io/wig-scanner/';
+const TIME_ZONE = 'Asia/Jerusalem';
 
 function doPost(e) {
   const lock = LockService.getScriptLock();     // two messages at the same moment must not overwrite each other
@@ -37,7 +49,8 @@ function doPost(e) {
     try { data = JSON.parse(raw); } catch (err) { return reply_('ignored: not json'); }
 
     if (data.type === 'wall') return recordWall_(data);
-    if (data.type === 'move') return applyMove_(data);
+    if (data.type === 'move') return MOVES_ON ? applyMove_(data) : reply_('ignored: moves are off');
+    if (data.type === 'flag') return flagWig_(data);
 
     const wig = String(data.wig_id || '').trim();
     if (!/^\d{1,8}$/.test(wig)) return reply_('ignored: not a wig number');
@@ -196,10 +209,95 @@ function logMove_(ss, row) {
   sheet.appendRow(row);
 }
 
+// A wig that was looked up while Master says it is not in the store. Called with the lock held.
+// data: wig_id, status (as in Master), method (how the number was entered), last_place, timestamp
+function flagWig_(data) {
+  const wig = String(data.wig_id || '').trim();
+  if (!/^\d{1,8}$/.test(wig)) return reply_('ignored: not a wig number');
+  const status = String(data.status || '').slice(0, 40);
+  const method = String(data.method || '').slice(0, 40);
+  const lastPlace = String(data.last_place || '').slice(0, 60);
+  let when = new Date(data.timestamp);
+  if (isNaN(when.getTime())) when = new Date();
+  const day = Utilities.formatDate(when, TIME_ZONE, 'yyyy-MM-dd');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  removeWall_(ss, wig);                                   // it is not on display any more as far as the plan goes
+
+  let sheet = ss.getSheetByName(CHECK_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CHECK_SHEET_NAME);
+    sheet.appendRow(['S/N', 'Scanned at', 'Status in Master', 'How entered', 'Last recorded place', 'Day']);
+    sheet.setFrozenRows(1);
+    sheet.getRange('B:B').setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  }
+  // Once per wig per day
+  const last = sheet.getLastRow();
+  if (last > 1) {
+    const rows = sheet.getRange(Math.max(2, last - 499), 1, Math.min(500, last - 1), 6).getValues();
+    if (rows.some(r => String(r[0]).trim() === wig && String(r[5]) === day)) return reply_('ok: already flagged today');
+  }
+  const time = Utilities.formatDate(when, TIME_ZONE, 'dd/MM/yyyy HH:mm');
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  MailApp.sendEmail({
+    to: ALERT_EMAILS.join(','),
+    subject: 'פאה ' + wig + ' נסרקה בחנות אבל רשומה כ-' + status,
+    htmlBody: '<div dir="rtl" style="text-align:right;font-family:Arial,sans-serif;font-size:15px;">' +
+      '<p>פאה <b>' + esc(wig) + '</b> נסרקה בחנות, אבל במלאי (Master) היא רשומה כ-<b>' + esc(status) + '</b>.</p>' +
+      '<p>זמן: ' + esc(time) + '<br>איך הוזן המספר: ' + esc(method || 'לא ידוע') +
+      '<br>מקום אחרון שנרשם: ' + esc(lastPlace || 'לא נרשם') + '</p>' +
+      (/הוקלד/.test(method) ? '<p>המספר הוקלד, ייתכן שזו טעות הקלדה.</p>' : '') +
+      '<p><a href="' + APP_URL + '?id=' + esc(wig) + '">לפתוח את הפאה באפליקציה</a></p></div>'
+  });
+  // Written after the email, so if the email fails the app sends the message again and the email is not lost
+  sheet.appendRow([Number(wig), when, status, method, lastPlace, day]);
+  return reply_('ok: flagged');
+}
+
+function removeWall_(ss, wig) {
+  const sheet = ss.getSheetByName(WALL_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  let n = 0;
+  for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === wig) { sheet.deleteRow(i + 2); n++; }
+  return n;
+}
+
+// Run by the triggers: remove the wall record of every wig that Full Inventory says is "Not In Store"
+// (any Master status other than In Stock, Consignment or Inventory Reserved).
+function cleanDisplayRecord() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const wall = ss.getSheetByName(WALL_SHEET_NAME);
+    if (!wall || wall.getLastRow() < 2) return 0;
+    const inv = ss.getSheetByName('Full Inventory');
+    const data = inv.getRange(2, 1, inv.getLastRow() - 1, 3).getValues();   // A S/N, B status, C location
+    const out = new Set();
+    data.forEach(r => { if (String(r[2]).trim() === 'Not In Store') out.add(String(r[0]).trim()); });
+    const ids = wall.getRange(2, 1, wall.getLastRow() - 1, 1).getValues();
+    let n = 0;
+    for (let i = ids.length - 1; i >= 0; i--) if (out.has(String(ids[i][0]).trim())) { wall.deleteRow(i + 2); n++; }
+    console.log('cleanDisplayRecord: removed ' + n);
+    return n;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Run this ONCE by hand: cleanDisplayRecord then runs every day around 8:00, 13:00 and 19:00 (Israel time;
+// Google runs it some time within that hour). Running it again replaces the triggers, it does not add more.
+function installCleanup() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'cleanDisplayRecord') ScriptApp.deleteTrigger(t); });
+  [8, 13, 19].forEach(h => ScriptApp.newTrigger('cleanDisplayRecord').timeBased().everyDays(1).atHour(h).inTimezone(TIME_ZONE).create());
+  return cleanDisplayRecord();
+}
+
 // Opening the web address in a browser shows this, which is a quick way to check the deployment is live
 // and which version is deployed.
 function doGet() {
-  return reply_('Wig scan log is running · display record v1 · moves ' + (TRIAL ? 'trial' : 'live') + ' v1');
+  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v1');
 }
 
 function reply_(text) {

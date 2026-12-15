@@ -45,6 +45,7 @@
   .btn-scan:active { opacity: 0.7; }
   .hint { font-size: 12px; color: var(--text-hint); text-align: center; margin-top: 8px; }
 
+  .last-place { margin-top: 12px; font-size: 13px; opacity: 0.75; text-align: center; }
   .result-card { width: 100%; max-width: 440px; border-radius: var(--radius); padding: 1.5rem; border: 1px solid; animation: fadeIn 0.2s ease; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -135,7 +136,7 @@
     <label class="field-label">מזהה פאה</label>
     <div class="input-row">
       <input type="number" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="numeric" autocomplete="off" />
-      <button class="btn" onclick="lookup()">בדיקה</button>
+      <button class="btn" onclick="entryMethod = methodFromKeys(); lookup()">בדיקה</button>
     </div>
     <button class="btn-scan" onclick="openScanner()">📷 סריקת ברקוד</button>
     <p class="hint">הקלידי מספר פאה ידנית או סרקי ברקוד</p>
@@ -167,15 +168,20 @@ const TO_DISPLAY_GID = '1';          // tab "לתצוגה"         — A: S/N, B
 const BIN_GID       = '759975009';   // tab "Ideal Bin List" — A: drawer (bin) the wig should be in, B: S/N
 const DISPLAY_PLAN_GID = '1672461510'; // tab "Ideal Display List" — A: wall #, B: S/N, C: location now, D: wall section
 const WEBHOOK       = 'https://hook.integrator.boost.space/99xaelrc8ix1v3iu6tg6uw53ndwm7267';
+// Since 2026-12-15 confirmed moves are applied by the Apps Script (LOG_URL), not by the Boost scenario. To go back to
+// Boost: turn the scenario "Webhooks for wigscanner app to update status" on and set this to true.
+const SEND_TO_BOOST = false;
 
 // Scan log: every wig number looked up (typed or scanned) is sent to a small Google Apps Script web app
 // (apps-script/Code.gs), which adds one row to the "Scan Log" tab. Leave empty to switch logging off.
 const LOG_URL = 'https://script.google.com/macros/s/AKfycbw2rndSwpzyWSIB_-Dj-sXEUdS3u3mrFVzs8aprvNxr8xBJRlFroUbwVu2IOVlCGtrS/exec';
 
-// Scans are put in a queue on the phone first and removed only after they were sent, so a scan made without
-// signal is sent later instead of being lost. (The browser cannot read the script's reply, so "sent" means
-// the request left the phone; a request that fails to leave stays in the queue.)
+// Scans, moves and walls are put in a queue on the phone first and removed only when the script answered "ok…" or
+// "ignored…", so nothing made without signal, or during a slow moment, is lost. A message that keeps failing is
+// tried again later; after MAX_TRIES it is set aside (FAILED_KEY on the phone) so it does not hold up the rest.
 const QUEUE_KEY = 'wigScanQueue';
+const FAILED_KEY = 'wigScanFailed';
+const MAX_TRIES = 30;
 let flushingScans = false;
 
 function loadScanQueue() {
@@ -190,13 +196,44 @@ async function flushScanQueue() {
   try {
     let q = loadScanQueue();
     while (q.length) {
+      const item = q[0];
+      let reply = '';
       try {
-        // text/plain + no-cors = a "simple" request, so the browser sends it without a preflight
-        await fetch(LOG_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(q[0]) });
-      } catch (e) { break; }          // no connection: keep the rest for next time
-      q = loadScanQueue(); q.shift(); saveScanQueue(q);
+        // text/plain = a "simple" request, so the browser sends it without a preflight, and can read the reply
+        const res = await fetch(LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(item) });
+        reply = res.ok ? await res.text() : '';
+      } catch (e) { break; }          // no connection: keep everything for next time
+      q = loadScanQueue();
+      if (/^(ok|ignored)/.test(reply)) { q.shift(); saveScanQueue(q); continue; }
+      // The script did not finish it (busy, or an error): try again later
+      if (q.length && JSON.stringify(q[0]) === JSON.stringify(item)) {
+        const tries = (item.tries || 0) + 1;
+        q.shift();
+        if (tries >= MAX_TRIES) {
+          try { const f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); f.push(Object.assign({}, item, { tries, last_reply: String(reply).slice(0, 200) })); localStorage.setItem(FAILED_KEY, JSON.stringify(f.slice(-500))); } catch (e) {}
+        } else {
+          q.unshift(Object.assign({}, item, { tries }));
+        }
+        saveScanQueue(q);
+      }
+      break;
     }
   } finally { flushingScans = false; }
+}
+// Something still waiting (no signal, or the script was busy): try again every minute
+setInterval(() => { if (loadScanQueue().length) flushScanQueue(); }, 60000);
+// How the number was entered, for the out-of-stock alert: a barcode scanner types the whole number in a fraction of a
+// second, a person does not.
+let entryMethod = 'הוקלד';
+let firstKeyAt = 0;
+function noteKey() { if (!wigInput.value) firstKeyAt = Date.now(); }
+function methodFromKeys() { return (firstKeyAt && Date.now() - firstKeyAt < 400) ? 'סורק ברקוד' : 'הוקלד'; }
+function flagWig(id, status, lastPlace) {
+  if (!LOG_URL || !id) return;
+  const q = loadScanQueue();
+  q.push({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() });
+  saveScanQueue(q);
+  flushScanQueue();
 }
 function logScan(id) {
   if (!LOG_URL || !id) return;
@@ -316,7 +353,10 @@ async function loadBinRange() {
 const wigInput  = document.getElementById('wigInput');
 const resultDiv = document.getElementById('result');
 
-wigInput.addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
+wigInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { entryMethod = methodFromKeys(); lookup(); }
+  else if (/^\d$/.test(e.key)) noteKey();
+});
 wigInput.addEventListener('input',   () => { if (resultDiv.innerHTML) resultDiv.innerHTML = ''; });
 
 // Auto-lookup from URL param
@@ -325,6 +365,7 @@ window.addEventListener('load', () => {
   const id = params.get('id');
   if (id) {
     wigInput.value = id.replace(/\D/g, '');
+    entryMethod = 'קישור';
     lookup();
   }
 });
@@ -492,6 +533,21 @@ async function lookup(idArg) {
     if (masterType !== 'instock') {
       // Not in stock — if it is also marked חפיפה, offer to clear the wash status
       showResult(id, masterType, masterLabel, '', '', null, null, inWash);
+      // Where it was last recorded, small, for whoever checks it
+      let lastPlace = '';
+      if (washMatch && (washMatch[1] || '').trim() === 'חפיפה') lastPlace = 'חפיפה';
+      else if (placedDrawer) lastPlace = `מגירה ${placedDrawer}`;
+      else if (recordedWall) lastPlace = `קיר ${recordedWall}`;
+      const card = resultDiv.querySelector('.result-card');
+      if (card && lastPlace) {
+        const note = document.createElement('div');
+        note.className = 'last-place';
+        note.textContent = `מקום אחרון שנרשם: ${lastPlace}`;
+        card.appendChild(note);
+      }
+      // Scanned in the store while Master says it is not in the store (Inventory Reserved IS in the store):
+      // the script adds it to the "לבדיקה" tab and emails Nadine and Miryam (once per wig per day)
+      if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved') flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
       return;
     }
 
@@ -859,13 +915,14 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
       wall_changed: !!(plannedWall && actualWall && plannedWall !== actualWall),
       timestamp: new Date().toISOString()
     };
-    await fetch(WEBHOOK, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(move)
-    });
-    // The same message also goes to the Apps Script (queued like the scan log). During the trial it only updates a
-    // copy of סטטוס פאות, to compare with what Boost does; later it replaces the Boost scenario.
+    if (SEND_TO_BOOST) {
+      await fetch(WEBHOOK, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(move)
+      });
+    }
+    // The Apps Script applies the move to סטטוס פאות (queued like the scan log, so no signal does not lose it)
     logMove(move);
     // Remember where it went on display; a move into a drawer clears the wall record
     if (actualWall !== '') logWall(wigId, plannedWall, actualWall);
@@ -1069,6 +1126,7 @@ function onScanSuccess(decodedText) {
   if (!digits) return;
   closeScanner();
   wigInput.value = digits;
+  entryMethod = 'מצלמה';
   lookup();
 }
 </script>
