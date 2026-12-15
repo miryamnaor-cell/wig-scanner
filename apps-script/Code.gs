@@ -235,7 +235,9 @@ function flagWig_(data) {
   const last = sheet.getLastRow();
   if (last > 1) {
     const rows = sheet.getRange(Math.max(2, last - 499), 1, Math.min(500, last - 1), 6).getValues();
-    if (rows.some(r => String(r[0]).trim() === wig && String(r[5]) === day)) return reply_('ok: already flagged today');
+    // Compare by the scan time (column B): Sheets turns the text in the Day column into a date value
+    const dayOf = v => { const d = v instanceof Date ? v : new Date(v); return isNaN(d.getTime()) ? String(v) : Utilities.formatDate(d, TIME_ZONE, 'yyyy-MM-dd'); };
+    if (rows.some(r => String(r[0]).trim() === wig && dayOf(r[1]) === day)) return reply_('ok: already flagged today');
   }
   const time = Utilities.formatDate(when, TIME_ZONE, 'dd/MM/yyyy HH:mm');
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -296,7 +298,7 @@ function installCleanup() {
 // Opening the web address in a browser shows this, which is a quick way to check the deployment is live
 // and which version is deployed.
 function doGet() {
-  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v1');
+  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v2');
 }
 
 function reply_(text) {
