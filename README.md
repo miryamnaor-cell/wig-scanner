@@ -128,6 +128,14 @@ The app depends on the sheet's exact structure, and **it breaks silently if the 
 - Tabs are referenced **by gid, not by name.** Deleting and recreating a tab gives it a new gid. The gid is the number in the URL after `gid=`.
 - If a tab can't be loaded, the error card names the failing tab and links to its raw CSV for debugging.
 
+## Known issues
+
+Problems that happened, newest first, so the next person knows what was seen and what was done.
+
+| Date | Problem | Cause | Fix |
+|---|---|---|---|
+| 2026-12-15 | Staff reported that the camera scan usually did not work: the camera opened, but the barcode was not read. | The app looked for a barcode only in a small fixed box (260 × 160) in the middle of the picture, and a barcode is read only when all of it fits inside the box. Held close, its ends were cut off; held farther away, the lines were too thin. The frame drawn on the screen also stretched below the picture, so it did not show where to aim. | The scan box is now 90% of the picture's width, the frame sits on the picture, and phones with a built-in barcode reader (Android Chrome) use it. Tested on a computer with a simulated camera, not yet on a real phone. |
+
 ## Files
 
 | File | Purpose |
