@@ -139,7 +139,7 @@
 <body>
 <div class="page">
   <div class="header">
-    <div style="background:#ffd54f;color:#000;padding:8px 12px;border-radius:10px;font-size:14px;font-weight:500;margin-bottom:10px;">גרסת בדיקה — שום דבר לא נשמר בגיליון ולא נשלח במייל</div>
+    <div style="background:#ffd54f;color:#000;padding:8px 12px;border-radius:10px;font-size:14px;font-weight:500;margin-bottom:10px;">גרסת בדיקה — לא נשמר כלום בגיליון; מיילים נשלחים רק למרים</div>
     <h1>סורק פאות</h1>
     <p>בדיקת סטטוס ומיקום</p>
   </div>
@@ -210,6 +210,8 @@ const SEND_TO_BOOST = false;
 const LOG_URL = '';   // TEST PAGE: nothing is written to the sheet or sent (real: see index.html)
 const TEST_PAGE = true;
 const TEST_SOLD_ID = '99999';   // a made-up wig that shows as Sold, to try the ticket photo
+// Separate test script ("Wig Scanner - TEST mail"): emails ONLY miryamnaor@wigbox.co.il, writes nothing to the sheet
+const TEST_MAIL_URL = 'https://script.google.com/macros/s/AKfycbxpU9NFDcILlZ6_n0ajOSw757nXrqRrMIARmPy5sL94WD7kvAyMg5tqghyVm3osTuN1/exec';
 
 // Scans, moves and walls are put in a queue on the phone first and removed only when the script answered "ok…" or
 // "ignored…", so nothing made without signal, or during a slow moment, is lost. A message that keeps failing is
@@ -264,7 +266,12 @@ let firstKeyAt = 0;
 function noteKey() { if (!wigInput.value) firstKeyAt = Date.now(); }
 function methodFromKeys() { return (firstKeyAt && Date.now() - firstKeyAt < 400) ? 'סורק ברקוד' : 'הוקלד'; }
 function flagWig(id, status, lastPlace) {
-  if (TEST_PAGE) { testToast(`בדיקה: עכשיו הייתה נשלחת התראה על פאה ${id} (${status}) לנדין ולמרים`); return; }
+  if (TEST_PAGE) {
+    testToast(`בדיקה: נשלחת התראה על פאה ${id} (${status}) — רק למרים`);
+    fetch(TEST_MAIL_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() }) })
+      .then(r => r.text()).then(t => testToast(/^ok/.test(t) ? `✓ (בדיקה) התראה על פאה ${id} נשלחה במייל רק למרים` : 'ההתראה לא נשלחה: ' + t)).catch(() => testToast('ההתראה לא נשלחה — אין חיבור'));
+    return;
+  }
   if (!LOG_URL || !id) return;
   const q = loadScanQueue();
   q.push({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() });
@@ -1365,29 +1372,19 @@ function ticketFromFile(input) {
 async function sendTicket() {
   if (!ticketPhoto || !ticketInfo) return;
   const status = document.getElementById('ticketStatus');
-  if (TEST_PAGE) {
-    const kb = Math.round(ticketPhoto.length * 3 / 4 / 1024);
-    const img = document.getElementById('ticketImg');
-    status.innerHTML = `בדיקה: התמונה (${kb} KB, ${img.naturalWidth}×${img.naturalHeight}) הייתה נשלחת עכשיו במייל. לא נשלח כלום.<br>` +
-      `<a href="${img.src}" download="ticket-${ticketInfo.id}.jpg" style="color:#fff;text-decoration:underline;">לשמור את התמונה כדי לראות את האיכות</a>` +
-      `<br><button class="ticket-sub" style="margin-top:10px;padding:10px 18px;border-radius:10px;border:none;font-family:Heebo,sans-serif;font-size:15px;" onclick="closeTicketCamera()">סגירה</button>`;
-    const cardBtn = document.getElementById('ticketCardBtn');
-    if (cardBtn) { const note = document.createElement('div'); note.className = 'ticket-note'; note.textContent = '✓ (בדיקה) צילום הטיקט היה נשלח'; cardBtn.replaceWith(note); }
-    return;
-  }
   const sendBtn = document.getElementById('ticketSendBtn');
   sendBtn.disabled = true;
   status.textContent = 'שולחת...';
   let reply = '';
   try {
-    const res = await fetch(LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    const res = await fetch(TEST_PAGE ? TEST_MAIL_URL : LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ type: 'ticket', wig_id: String(ticketInfo.id), status: ticketInfo.status, last_place: ticketInfo.lastPlace || '',
         method: entryMethod, timestamp: new Date().toISOString(), image: ticketPhoto }) });
     reply = res.ok ? await res.text() : '';
   } catch (e) { reply = ''; }
   sendBtn.disabled = false;
   if (/^ok: ticket/.test(reply)) {
-    status.textContent = '✓ התמונה נשלחה';
+    status.textContent = TEST_PAGE ? '✓ (בדיקה) התמונה נשלחה במייל רק למרים' : '✓ התמונה נשלחה';
     sendPendingFlag();
     const cardBtn = document.getElementById('ticketCardBtn');
     if (cardBtn) {
