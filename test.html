@@ -131,6 +131,12 @@
   .ticket-main { background: #fff; color: #000; }
   .ticket-sub { background: rgba(255,255,255,0.15); color: #fff; }
   .ticket-wrong { background: transparent !important; border: 1px solid rgba(255,255,255,0.35) !important; font-size: 15px !important; padding: 11px !important; }
+  .ticket-intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; padding: 0 16px; background: #7a1a1a; }
+  .ticket-intro .ti-icon { font-size: 54px; line-height: 1; }
+  .ticket-intro .ti-title { font-size: 30px; font-weight: 700; margin-top: 8px; }
+  .ticket-intro .ti-num { font-size: 56px; font-weight: 700; letter-spacing: 2px; margin: 10px 0 2px; direction: ltr; }
+  .ticket-intro .ti-status { font-size: 15px; opacity: 0.8; direction: ltr; }
+  .ticket-intro .ti-text { font-size: 18px; margin: 18px 0 10px; }
   .ticket-status { color: #fff; text-align: center; font-size: 15px; padding: 0 16px 14px; min-height: 20px; }
   .ticket-note { margin-top: 10px; font-size: 14px; text-align: center; }
   .scan-switch { margin: 8px auto 0; display: block; background: rgba(255,255,255,0.15); border: none; color: #fff; border-radius: 20px; padding: 8px 18px; font-family: 'Heebo', sans-serif; font-size: 14px; cursor: pointer; }
@@ -176,9 +182,20 @@
     <span id="ticketTitle">צילום טיקט</span>
     <button class="scan-close" onclick="closeTicketCamera()">✕</button>
   </div>
+  <div id="ticketIntro" class="ticket-intro">
+    <div class="ti-icon">⚠</div>
+    <div class="ti-title">הפאה נמכרה</div>
+    <div class="ti-num" id="ticketIntroNum"></div>
+    <div class="ti-status" id="ticketIntroStatus"></div>
+    <div class="ti-text">צריך לצלם את הטיקט שלה</div>
+    <div class="ticket-btns" style="width:100%;">
+      <button class="ticket-main" onclick="ticketIntroNext()">📸 לצילום הטיקט <span id="ticketIntroCount"></span></button>
+      <button class="ticket-sub ticket-wrong" onclick="wrongWigNumber()">↩ מספר פאה שגוי — חזרה לסריקה</button>
+    </div>
+  </div>
   <video id="ticketVideo" class="ticket-video" playsinline muted autoplay></video>
   <img id="ticketImg" class="ticket-img" alt="" style="display:none;" />
-  <div class="ticket-btns">
+  <div class="ticket-btns" id="ticketCamBtns">
     <button class="ticket-main" id="ticketShootBtn" onclick="shootTicket()">📸 צלמי את הטיקט</button>
     <button class="ticket-main" id="ticketSendBtn" style="display:none;" onclick="sendTicket()">✉ שלחי את התמונה</button>
     <button class="ticket-sub" id="ticketAgainBtn" style="display:none;" onclick="startTicketVideo()">צלמי שוב</button>
@@ -1316,11 +1333,36 @@ async function startTicketVideo() {
   v.srcObject = ticketStream;
   try { await v.play(); } catch (e) {}
 }
+// First a message that the wig was sold, with its number; the camera opens after TICKET_INTRO_SECONDS, or on tap.
+const TICKET_INTRO_SECONDS = 3;
+let ticketIntroTimer = 0;
+function ticketIntroMode(on) {
+  document.getElementById('ticketIntro').style.display = on ? '' : 'none';
+  document.getElementById('ticketCamBtns').style.display = on ? 'none' : '';
+  document.getElementById('ticketStatus').style.display = on ? 'none' : '';
+  if (on) { document.getElementById('ticketVideo').style.display = 'none'; document.getElementById('ticketImg').style.display = 'none'; }
+}
 async function openTicketCamera(id, status, lastPlace) {
   if (typeof closeScanner === 'function') await closeScanner();
   ticketInfo = { id, status, lastPlace };
   document.getElementById('ticketTitle').textContent = `צילום טיקט · פאה ${id}`;
+  document.getElementById('ticketIntroNum').textContent = id;
+  document.getElementById('ticketIntroStatus').textContent = status ? `(${status})` : '';
+  ticketIntroMode(true);
   document.getElementById('ticketOverlay').classList.remove('hidden');
+  let left = TICKET_INTRO_SECONDS;
+  const count = document.getElementById('ticketIntroCount');
+  count.textContent = `(${left})`;
+  clearInterval(ticketIntroTimer);
+  ticketIntroTimer = setInterval(() => {
+    left--;
+    if (left <= 0) ticketIntroNext(); else count.textContent = `(${left})`;
+  }, 1000);
+}
+async function ticketIntroNext() {
+  clearInterval(ticketIntroTimer);
+  if (document.getElementById('ticketOverlay').classList.contains('hidden')) return;
+  ticketIntroMode(false);
   await startTicketVideo();
 }
 // The number was wrong (typed or scanned by mistake): no photo, clear the card, back to the start, ready for the next scan.
@@ -1336,6 +1378,7 @@ function wrongWigNumber() {
   window.scrollTo(0, 0);
 }
 function closeTicketCamera() {
+  clearInterval(ticketIntroTimer);
   sendPendingFlag();                   // closed with ✕ (or after sending): the alert still goes
   stopTicketVideo();
   document.getElementById('ticketOverlay').classList.add('hidden');
@@ -1378,14 +1421,16 @@ async function sendTicket() {
   let reply = '';
   try {
     const res = await fetch(TEST_PAGE ? TEST_MAIL_URL : LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      // with_alert: this photo also stands for the "scanned but sold" alert, so the script sends ONE email (with the
+      // photo) and does the alert's sheet work; no separate alert is sent after it
       body: JSON.stringify({ type: 'ticket', wig_id: String(ticketInfo.id), status: ticketInfo.status, last_place: ticketInfo.lastPlace || '',
-        method: entryMethod, timestamp: new Date().toISOString(), image: ticketPhoto }) });
+        method: entryMethod, timestamp: new Date().toISOString(), image: ticketPhoto, with_alert: !!pendingFlag }) });
     reply = res.ok ? await res.text() : '';
   } catch (e) { reply = ''; }
   sendBtn.disabled = false;
   if (/^ok: ticket/.test(reply)) {
     status.textContent = TEST_PAGE ? '✓ (בדיקה) התמונה נשלחה במייל רק למרים' : '✓ התמונה נשלחה';
-    sendPendingFlag();
+    pendingFlag = null;                // the photo email was the alert
     const cardBtn = document.getElementById('ticketCardBtn');
     if (cardBtn) {
       const note = document.createElement('div');
