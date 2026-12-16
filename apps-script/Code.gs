@@ -36,6 +36,8 @@ const MOVE_LOG_NAME = 'Move Log';     // one row per confirmed move: what was do
 
 // ---- Wigs looked up while Master says they are not in the store -------------------------------------
 const CHECK_SHEET_NAME = 'לבדיקה';
+// Emails switched off on 2026-12-16 (the לבדיקה tab is enough). Set to true to send them again.
+const SEND_EMAILS = false;
 const ALERT_EMAILS = ['nadinecohen@wigbox.co.il', 'miryamnaor@wigbox.co.il'];
 const APP_URL = 'https://wigbox.github.io/wig-scanner/';
 const TIME_ZONE = 'Asia/Jerusalem';
@@ -241,7 +243,7 @@ function flagWig_(data) {
   }
   const time = Utilities.formatDate(when, TIME_ZONE, 'dd/MM/yyyy HH:mm');
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  MailApp.sendEmail({
+  if (SEND_EMAILS) MailApp.sendEmail({
     to: ALERT_EMAILS.join(','),
     subject: 'פאה ' + wig + ' נסרקה בחנות אבל רשומה כ-' + status,
     htmlBody: '<div dir="rtl" style="text-align:right;font-family:Arial,sans-serif;font-size:15px;">' +
@@ -298,7 +300,7 @@ function installCleanup() {
 // Opening the web address in a browser shows this, which is a quick way to check the deployment is live
 // and which version is deployed.
 function doGet() {
-  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v2');
+  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v3' + (SEND_EMAILS ? '' : ' (no email)'));
 }
 
 function reply_(text) {
