@@ -10,6 +10,8 @@
 <title>סורק פאות</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- A stronger barcode reader (zxing-cpp) for phones that have none built in, such as iPhones. It loads its decoder from jsDelivr. -->
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/polyfill.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -978,14 +980,17 @@ let cameras = [];             // [{ id, label }], best first
 let cameraIndex = 0;          // which one is showing
 let cameraToken = 0;          // cancels the "is the picture black?" check when the camera changes or the scanner closes
 let autoSwitchCount = 0;      // automatic switches since the scanner was opened (so it never loops)
-const CAMERA_KEY = 'wigCameraId';   // the camera that worked on this phone
+const CAMERA_KEY = 'wigCameraId2';  // the camera that worked on this phone (new name in Dec 2026: phones that had
+                                    // remembered the ultra-wide camera choose again with the Hebrew camera names)
 const CAM_CHECK_MS = 1500;          // how long to wait before looking at the picture, and between looks
 const CAM_CHECKS = 3;               // how many looks before deciding the picture is black
 
 // Back cameras first; names that look like an extra camera (wide, macro, infrared, night...) go after the main ones.
+// The names are in the phone's language: an iPhone in Hebrew says "מצלמה אחורית" for the main rear camera and
+// "מצלמה אולטרה רחבה אחורית" for the ultra-wide one, which cannot focus close and leaves the barcode blurred.
 function sortCameras(list) {
-  const isBack  = c => /back|rear|environment|world/i.test(c.label || '');
-  const isExtra = c => /ultra|wide|macro|depth|tele|thermal|infra|\bir\b|night|mono/i.test(c.label || '');
+  const isBack  = c => /back|rear|environment|world|אחורית/i.test(c.label || '');
+  const isExtra = c => /ultra|wide|macro|depth|tele|thermal|infra|\bir\b|night|mono|אולטרה|רחבה|כפולה|משולשת|טלפוטו|מאקרו|עומק/i.test(c.label || '');
   const rank = c => (isBack(c) ? 0 : 2) + (isExtra(c) ? 1 : 0);
   return list.map((c, i) => ({ id: c.id, label: c.label || '', i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 }
@@ -1077,6 +1082,23 @@ async function switchCamera() {
   await restartCamera();
 }
 
+// The stronger reader needs its decoder file from the internet. If it cannot be loaded (or there is no reader at all),
+// the scanner uses the reader inside html5-qrcode instead, as before. Checked once, then remembered.
+let detectorCheck = null;
+function barcodeDetectorWorks() {
+  if (!detectorCheck) detectorCheck = (async () => {
+    if (typeof BarcodeDetector === 'undefined') return false;
+    try {
+      const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+      const tryIt = new BarcodeDetector({ formats: ['code_128'] }).detect(c);
+      await Promise.race([tryIt, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]);
+      return true;
+    } catch (e) { return false; }
+  })();
+  return detectorCheck;
+}
+window.addEventListener('load', () => { barcodeDetectorWorks(); });   // start loading it early, so the first scan is quick
+
 async function openScanner() {
   const overlay = document.getElementById('scanOverlay');
   const errEl = document.getElementById('scanError');
@@ -1090,9 +1112,11 @@ async function openScanner() {
     return;
   }
 
+  const useDetector = await barcodeDetectorWorks();
   try {
-    // Use the phone's own barcode reader where there is one (Android Chrome): faster and better with small barcodes
-    html5QrCode = new Html5Qrcode('qr-reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    // Use a built-in barcode reader (the phone's own on Android Chrome, the zxing-cpp one loaded above elsewhere).
+    // Only Code 128, the type on the Wigbox tags: fewer types to try means more tries per second.
+    html5QrCode = new Html5Qrcode('qr-reader', { formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128], experimentalFeatures: { useBarCodeDetectorIfSupported: useDetector }, verbose: false });
     let list = [];
     try { list = await Html5Qrcode.getCameras(); } catch (e) { list = []; }
     cameras = sortCameras(list || []);

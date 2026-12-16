@@ -117,7 +117,7 @@ Every wig number that is looked up (typed or scanned, found or not) is added as 
 
 - **The sheet must be shared as "Anyone with the link → Viewer."** The app fetches it anonymously from the browser.
 - **Camera scanning needs HTTPS.** GitHub Pages works. Plain `http://` will not get camera permission.
-- Barcode scanning uses [html5-qrcode](https://github.com/mebjas/html5-qrcode), loaded from jsDelivr. The scanned value is reduced to digits, so the barcode must encode the wig number.
+- Barcode scanning uses [html5-qrcode](https://github.com/mebjas/html5-qrcode), loaded from jsDelivr, with the [barcode-detector](https://github.com/Sec-ant/barcode-detector) script (zxing-cpp) as the reader on phones that have no built-in one, such as iPhones. Only Code 128 barcodes are read (the type on the Wigbox tags). The scanned value is reduced to digits, so the barcode must encode the wig number.
 - The webhook URL is the `WEBHOOK` constant at the top of the `<script>` block.
 
 ## Keeping it working
@@ -134,6 +134,7 @@ Problems that happened, newest first, so the next person knows what was seen and
 
 | Date | Problem | Cause | Fix |
 |---|---|---|---|
+| 2026-12-15 (later) | After the first fix, an iPhone still did not read the barcode (screen recording sent by staff). | The iPhone was set to Hebrew, so its cameras have Hebrew names ("מצלמה אולטרה רחבה אחורית"). The app recognised only English names, picked the ultra-wide camera, which cannot focus close, and remembered it. Also, the reader inside html5-qrcode could not read the slightly blurred picture: tried on frames from the recording, it read none. | The app understands the Hebrew camera names and puts the main rear camera first, and forgets the camera it had remembered so each phone chooses again. It now uses a stronger reader (zxing-cpp, through the `barcode-detector` script from jsDelivr) where the phone has none built in, and looks only for Code 128, the type on the Wigbox tags. If that reader cannot load, the old one is used. Tested on a computer with the staff's own recording as the camera: read in about 1–2 seconds, every time (before: never). |
 | 2026-12-15 | Staff reported that the camera scan usually did not work: the camera opened, but the barcode was not read. | The app looked for a barcode only in a small fixed box (260 × 160) in the middle of the picture, and a barcode is read only when all of it fits inside the box. Held close, its ends were cut off; held farther away, the lines were too thin. The frame drawn on the screen also stretched below the picture, so it did not show where to aim. | The scan box is now 90% of the picture's width, the frame sits on the picture, and phones with a built-in barcode reader (Android Chrome) use it. Tested on a computer with a simulated camera, not yet on a real phone. |
 
 ## Files
