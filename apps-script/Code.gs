@@ -32,7 +32,10 @@ const REAL_STATUS_NAME = 'סטטוס פאות';
 const TRIAL = false;
 const MOVES_ON = true;
 const MOVE_TARGET = TRIAL ? 'סטטוס פאות - בדיקה' : REAL_STATUS_NAME;
-const MOVE_LOG_NAME = 'Move Log';     // one row per confirmed move: what was done and how long it took
+const MOVE_LOG_NAME = 'Move Log';     // one row per confirmed move or wall: what was done and how long it took
+const MOVE_LOG_HEADER = ['S/N', 'Tapped at', 'Done at', 'Action', 'Was', 'Drawer', 'Route', 'Result', 'Took (ms)', 'Mode',
+                         'Wall', 'Planned wall', 'Planned drawer'];
+const WALL_ONLY_ACTION = 'קיר בלבד';
 
 // ---- Wigs looked up while Master says they are not in the store -------------------------------------
 const CHECK_SHEET_NAME = 'לבדיקה';
@@ -114,6 +117,9 @@ function recordWall_(data) {
   const values = [Number(wall), planned === '' ? '' : Number(planned), when];
   if (row) sheet.getRange(row, 2, 1, 3).setValues([values]);
   else sheet.appendRow([Number(wig)].concat(values));
+  // A wall recorded on its own ("returned to wall N" / "returned to another wall"), not as part of a move, also goes
+  // into the Move Log, so the log has every place a wig was put. (Walls sent with a move are logged with the move.)
+  if (data.wall_only) logMove_(ss, [Number(wig), when, new Date(), WALL_ONLY_ACTION, '', '', '', 'wall recorded', 0, TRIAL ? 'trial' : 'live', wall, planned, '']);
   return reply_('ok');
 }
 
@@ -166,7 +172,9 @@ function applyMove_(data) {
       }
     }
   }
-  logMove_(ss, [Number(wig), when, new Date(), action, loc, drawer, route || '', result, Date.now() - started, TRIAL ? 'trial' : 'live']);
+  const wallOf = v => String(v == null ? '' : v).trim().slice(0, 4);
+  logMove_(ss, [Number(wig), when, new Date(), action, loc, drawer, route || '', result, Date.now() - started, TRIAL ? 'trial' : 'live',
+                wallOf(data.actual_wall), wallOf(data.planned_wall), String(data.planned_drawer || '').trim().slice(0, 10)]);
   return reply_('ok: ' + result);
 }
 
@@ -204,11 +212,37 @@ function logMove_(ss, row) {
   let sheet = ss.getSheetByName(MOVE_LOG_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(MOVE_LOG_NAME);
-    sheet.appendRow(['S/N', 'Tapped at', 'Done at', 'Action', 'Was', 'Drawer', 'Route', 'Result', 'Took (ms)', 'Mode']);
+    sheet.appendRow(MOVE_LOG_HEADER);
     sheet.setFrozenRows(1);
     sheet.getRange('B:C').setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  } else if (sheet.getLastColumn() < MOVE_LOG_HEADER.length) {
+    // The tab was made before the wall columns existed: add their titles
+    sheet.getRange(1, 1, 1, MOVE_LOG_HEADER.length).setValues([MOVE_LOG_HEADER]);
   }
   sheet.appendRow(row);
+}
+
+// Where a wig was last put, from its last row in the Move Log ('' if it has none). The place staff confirmed, so a
+// move is used even when the sheet had nothing to change.
+function lastPlaceFromLog_(ss, wig) {
+  const sheet = ss.getSheetByName(MOVE_LOG_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return '';
+  const n = Math.min(MOVE_LOG_HEADER.length, sheet.getLastColumn());
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, n).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (String(r[0]).trim() !== wig) continue;
+    const place = placeOfLogRow_(r);
+    if (place) return place;
+  }
+  return '';
+}
+function placeOfLogRow_(r) {
+  const action = String(r[3]).trim(), drawer = String(r[5]).trim(), route = String(r[6]).trim(), wall = String(r[10] || '').trim();
+  if (action === WALL_ONLY_ACTION) return wall ? 'קיר ' + wall : '';
+  if (route === '2' || route === '5') return drawer ? 'אחסון ' + drawer : 'אחסון';
+  if (route === '1' || route === '3' || route === '4') return wall ? 'תצוגה, קיר ' + wall : 'תצוגה';
+  return '';
 }
 
 // A wig that was looked up while Master says it is not in the store. Called with the lock held.
@@ -218,12 +252,13 @@ function flagWig_(data) {
   if (!/^\d{1,8}$/.test(wig)) return reply_('ignored: not a wig number');
   const status = String(data.status || '').slice(0, 40);
   const method = String(data.method || '').slice(0, 40);
-  const lastPlace = String(data.last_place || '').slice(0, 60);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  // The app sends the place it knows (drawer / wash / wall); if it knows none, the Move Log may
+  const lastPlace = String(data.last_place || '').slice(0, 60) || lastPlaceFromLog_(ss, wig);
   let when = new Date(data.timestamp);
   if (isNaN(when.getTime())) when = new Date();
   const day = Utilities.formatDate(when, TIME_ZONE, 'yyyy-MM-dd');
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
   removeWall_(ss, wig);                                   // it is not on display any more as far as the plan goes
 
   let sheet = ss.getSheetByName(CHECK_SHEET_NAME);
@@ -300,7 +335,7 @@ function installCleanup() {
 // Opening the web address in a browser shows this, which is a quick way to check the deployment is live
 // and which version is deployed.
 function doGet() {
-  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v1 · alerts v3' + (SEND_EMAILS ? '' : ' (no email)'));
+  return reply_('Wig scan log is running · display record v1 · moves ' + (!MOVES_ON ? 'off' : TRIAL ? 'trial' : 'live') + ' v2 · alerts v4' + (SEND_EMAILS ? '' : ' (no email)'));
 }
 
 function reply_(text) {

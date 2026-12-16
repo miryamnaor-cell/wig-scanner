@@ -296,10 +296,11 @@ function logMove(move) {
   saveScanQueue(q);
   flushScanQueue();
 }
-function logWall(wigId, plannedWall, wall) {
+// wallOnly: the wall was recorded on its own (not with a move), so the script also adds it to the Move Log
+function logWall(wigId, plannedWall, wall, wallOnly) {
   if (!LOG_URL || !wigId) return;
   const q = loadScanQueue();
-  q.push({ type: 'wall', wig: String(wigId), wall: String(wall), planned: String(plannedWall || ''), timestamp: new Date().toISOString() });
+  q.push({ type: 'wall', wig: String(wigId), wall: String(wall), planned: String(plannedWall || ''), wall_only: !!wallOnly, timestamp: new Date().toISOString() });
   saveScanQueue(q);
   flushScanQueue();
 }
@@ -379,6 +380,27 @@ function csvUrl(gid, extra) {
 
 // Fetches one sheet and reports back either { rows } or { error } — never throws,
 // so one broken tab/permission doesn't take down the whole lookup silently.
+// Where a wig was last put, from its last row in the "Move Log" tab (written by the Apps Script). Asks the sheet for
+// this wig's rows only. Same rules as placeOfLogRow_ in apps-script/Code.gs. '' if none or if the tab cannot be read.
+async function lastPlaceFromMoveLog(id) {
+  if (!/^\d{1,8}$/.test(String(id))) return '';
+  try {
+    const q = encodeURIComponent(`select * where A = ${id}`);
+    const res = await fetch(csvUrl('', `&sheet=Move%20Log&tq=${q}`));
+    if (!res.ok) return '';
+    const rows = parseCSVAll(await res.text());
+    const head = rows[0] || [];
+    if (String(head[0] || '').trim() !== 'S/N' || String(head[3] || '').trim() !== 'Action') return '';   // not the Move Log
+    for (let i = rows.length - 1; i >= 1; i--) {
+      const r = rows[i], action = (r[3] || '').trim(), drawer = (r[5] || '').trim(), route = (r[6] || '').trim(), wall = (r[10] || '').trim();
+      if (action === 'קיר בלבד') { if (wall) return `קיר ${wall}`; continue; }
+      if (route === '2' || route === '5') return drawer ? `אחסון ${drawer}` : 'אחסון';
+      if (route === '1' || route === '3' || route === '4') return wall ? `תצוגה, קיר ${wall}` : 'תצוגה';
+    }
+  } catch (e) { /* no connection: just no note */ }
+  return '';
+}
+
 async function fetchCSV(name, gid, extra) {
   const url = csvUrl(gid, extra);
   try {
@@ -539,15 +561,21 @@ async function lookup(idArg) {
       else if (placedDrawer) lastPlace = `אחסון ${placedDrawer}`;
       else if (recordedWall) lastPlace = `קיר ${recordedWall}`;
       const card = resultDiv.querySelector('.result-card');
-      if (card && lastPlace) {
+      const addNote = place => {
+        if (!card || !place) return;
         const note = document.createElement('div');
         note.className = 'last-place';
-        note.textContent = `מקום אחרון שנרשם: ${lastPlace}`;
+        note.textContent = `מקום אחרון שנרשם: ${place}`;
         card.appendChild(note);
-      }
-      // Scanned in the store while Master says it is not in the store (Inventory Reserved IS in the store):
-      // the script adds it to the "לבדיקה" tab and emails Nadine and Miryam (once per wig per day)
-      if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved') flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
+      };
+      addNote(lastPlace);
+      // Nothing in the sheet any more (a sold wig loses its rows): look in the Move Log, for this wig only
+      if (!lastPlace) lastPlaceFromMoveLog(id).then(p => { if (lastLookupId === id) addNote(p); });
+      // Scanned in the store while Master says it is not in the store (Inventory Reserved IS in the store): the
+      // script adds it to the "לבדיקה" tab (once per wig per day). Not when the wig was opened from a link: that is
+      // someone checking a wig that is already on the list, not a wig found in the store.
+      if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved' && entryMethod !== 'קישור')
+        flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
       return;
     }
 
@@ -852,7 +880,7 @@ function recordWallOnly(wigId, plannedWall, wall) {
     wall = normalizeWall(document.getElementById('wallInput').value);
     if (!isValidWall(wall)) return;
   }
-  logWall(wigId, plannedWall, wall);
+  logWall(wigId, plannedWall, wall, true);
   const offPlan = plannedWall !== '' && wall !== plannedWall;
   resultDiv.innerHTML = `
       <div class="result-card c-success" style="text-align:center;">
