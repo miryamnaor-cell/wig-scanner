@@ -124,21 +124,18 @@
   .scan-hint { color: rgba(255,255,255,0.7); text-align: center; font-size: 13px; padding: 12px 16px 20px; }
   .scan-error { color: #ffb3b3; text-align: center; font-size: 13px; padding: 0 16px 16px; }
   .scan-cam { color: rgba(255,255,255,0.55); text-align: center; font-size: 11px; padding: 6px 16px 0; direction: ltr; }
-  .ticket-video { width: 100%; flex: 1; min-height: 0; object-fit: contain; background: #000; }
-  .ticket-img { width: 100%; flex: 1; min-height: 0; object-fit: contain; background: #000; }
-  .ticket-btns { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 8px; }
-  .ticket-btns button { font-family: 'Heebo', sans-serif; font-size: 17px; font-weight: 500; padding: 14px; border-radius: 12px; border: none; cursor: pointer; }
-  .ticket-main { background: #fff; color: #000; }
-  .ticket-sub { background: rgba(255,255,255,0.15); color: #fff; }
-  .ticket-wrong { background: transparent !important; border: 1px solid rgba(255,255,255,0.35) !important; font-size: 15px !important; padding: 11px !important; }
-  .ticket-intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; padding: 0 16px; background: #7a1a1a; }
-  .ticket-intro .ti-icon { font-size: 54px; line-height: 1; }
-  .ticket-intro .ti-title { font-size: 30px; font-weight: 700; margin-top: 8px; }
-  .ticket-intro .ti-num { font-size: 56px; font-weight: 700; letter-spacing: 2px; margin: 10px 0 2px; direction: ltr; }
-  .ticket-intro .ti-status { font-size: 15px; opacity: 0.8; direction: ltr; }
-  .ticket-intro .ti-text { font-size: 18px; margin: 18px 0 10px; }
-  .ticket-status { color: #fff; text-align: center; font-size: 15px; padding: 0 16px 14px; min-height: 20px; }
-  .ticket-note { margin-top: 10px; font-size: 14px; text-align: center; }
+  .sold-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; padding: 0 16px; background: #7a1a1a; overflow-y: auto; }
+  .sold-screen .sd-icon { font-size: 50px; line-height: 1; }
+  .sold-screen .sd-title { font-size: 28px; font-weight: 700; margin-top: 8px; }
+  .sold-screen .sd-num { font-size: 60px; font-weight: 700; letter-spacing: 3px; margin: 8px 0 2px; direction: ltr; }
+  .sold-screen .sd-status { font-size: 15px; opacity: 0.8; direction: ltr; }
+  .sold-screen .sd-text { font-size: 18px; margin: 18px 0 8px; line-height: 1.4; }
+  .sold-btns { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; padding: 10px 0 4px; }
+  .sold-btns button { font-family: 'Heebo', sans-serif; font-size: 18px; font-weight: 500; padding: 15px; border-radius: 12px; border: none; cursor: pointer; }
+  .sold-main { background: #fff; color: #000; }
+  .sold-sub { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.45) !important; }
+  .sold-fix-input { font-family: 'Heebo', sans-serif; font-size: 30px; text-align: center; letter-spacing: 3px; direction: ltr; padding: 12px; border-radius: 12px; border: none; width: 100%; max-width: 420px; box-sizing: border-box; }
+  .sold-msg { min-height: 22px; font-size: 15px; margin-top: 8px; }
   .scan-switch { margin: 8px auto 0; display: block; background: rgba(255,255,255,0.15); border: none; color: #fff; border-radius: 20px; padding: 8px 18px; font-family: 'Heebo', sans-serif; font-size: 14px; cursor: pointer; }
 </style>
 </head>
@@ -176,34 +173,30 @@
   <div class="scan-hint">כווני את המצלמה לברקוד של הפאה</div>
 </div>
 
-<!-- Photo of the ticket, for a wig that Master says was sold (see openTicketCamera) -->
+<!-- A wig that Master says was sold: check the number on the label, then confirm or fix (see openSoldCheck) -->
 <div class="scan-overlay hidden" id="ticketOverlay">
-  <div class="scan-header">
-    <span id="ticketTitle">צילום טיקט</span>
-    <button class="scan-close" onclick="closeTicketCamera()">✕</button>
-  </div>
-  <div id="ticketIntro" class="ticket-intro">
-    <div class="ti-icon">⚠</div>
-    <div class="ti-title">הפאה נמכרה</div>
-    <div class="ti-num" id="ticketIntroNum"></div>
-    <div class="ti-status" id="ticketIntroStatus"></div>
-    <div class="ti-text">צריך לצלם את הטיקט שלה</div>
-    <div class="ticket-btns" style="width:100%;">
-      <button class="ticket-main" onclick="ticketIntroNext()">📸 לצילום הטיקט <span id="ticketIntroCount"></span></button>
-      <button class="ticket-sub ticket-wrong" onclick="wrongWigNumber()">↩ מספר פאה שגוי — חזרה לסריקה</button>
+  <div class="sold-screen" id="soldAsk">
+    <div class="sd-icon">⚠</div>
+    <div class="sd-title">הפאה רשומה כנמכרה</div>
+    <div class="sd-num" id="soldNum"></div>
+    <div class="sd-status" id="soldStatus"></div>
+    <div class="sd-text">בדקי שוב: האם המספר על התווית של הפאה<br>הוא בדיוק המספר הזה?</div>
+    <div class="sold-btns">
+      <button class="sold-main" id="soldYesBtn" onclick="soldConfirm()">✓ כן, המספר תואם — אישור</button>
+      <button class="sold-sub" onclick="soldFixOpen()">✎ לא, המספר שונה — תיקון</button>
     </div>
+    <div class="sold-msg" id="soldMsg"></div>
   </div>
-  <video id="ticketVideo" class="ticket-video" playsinline muted autoplay></video>
-  <img id="ticketImg" class="ticket-img" alt="" style="display:none;" />
-  <div class="ticket-btns" id="ticketCamBtns">
-    <button class="ticket-main" id="ticketShootBtn" onclick="shootTicket()">📸 צלמי את הטיקט</button>
-    <button class="ticket-main" id="ticketSendBtn" style="display:none;" onclick="sendTicket()">✉ שלחי את התמונה</button>
-    <button class="ticket-sub" id="ticketAgainBtn" style="display:none;" onclick="startTicketVideo()">צלמי שוב</button>
-    <button class="ticket-sub" id="ticketFileBtn" onclick="document.getElementById('ticketFile').click()">פתחי את מצלמת הטלפון</button>
-    <button class="ticket-sub ticket-wrong" onclick="wrongWigNumber()">↩ מספר פאה שגוי — חזרה לסריקה</button>
-    <input type="file" id="ticketFile" accept="image/*" capture="environment" style="display:none;" onchange="ticketFromFile(this)" />
+  <div class="sold-screen" id="soldFix" style="display:none;">
+    <div class="sd-title">הקלידי את המספר שעל התווית</div>
+    <div class="sd-text">או סרקי שוב את התווית</div>
+    <input type="text" id="soldFixInput" class="sold-fix-input" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" />
+    <div class="sold-btns">
+      <button class="sold-main" onclick="soldFixSubmit()">חיפוש</button>
+      <button class="sold-sub" onclick="soldFixBack()">חזרה</button>
+    </div>
+    <div class="sold-msg" id="soldFixMsg"></div>
   </div>
-  <div class="ticket-status" id="ticketStatus"></div>
 </div>
 
 <div id="testToast" style="display:none;position:fixed;bottom:16px;left:16px;right:16px;z-index:2000;background:#ffd54f;color:#000;padding:12px;border-radius:12px;font-size:14px;text-align:center;"></div>
@@ -226,7 +219,7 @@ const SEND_TO_BOOST = false;
 // (apps-script/Code.gs), which adds one row to the "Scan Log" tab. Leave empty to switch logging off.
 const LOG_URL = '';   // TEST PAGE: nothing is written to the sheet or sent (real: see index.html)
 const TEST_PAGE = true;
-const TEST_SOLD_ID = '99999';   // a made-up wig that shows as Sold, to try the ticket photo
+const TEST_SOLD_ID = '99999';   // a made-up wig that shows as Sold, to try the sold check
 // Separate test script ("Wig Scanner - TEST mail"): emails ONLY miryamnaor@wigbox.co.il, writes nothing to the sheet
 const TEST_MAIL_URL = 'https://script.google.com/macros/s/AKfycbxpU9NFDcILlZ6_n0ajOSw757nXrqRrMIARmPy5sL94WD7kvAyMg5tqghyVm3osTuN1/exec';
 
@@ -281,17 +274,23 @@ setInterval(() => { if (loadScanQueue().length) flushScanQueue(); }, 60000);
 let entryMethod = 'הוקלד';
 let firstKeyAt = 0;
 function noteKey() { if (!wigInput.value) firstKeyAt = Date.now(); }
+function resetEntryTiming() {
+  if (typeof autoLookupTimer !== 'undefined') clearTimeout(autoLookupTimer);
+  if (typeof inputStartAt !== 'undefined') inputStartAt = 0;
+  firstKeyAt = 0;
+}
 function methodFromKeys() { return (firstKeyAt && Date.now() - firstKeyAt < 400) ? 'סורק ברקוד' : 'הוקלד'; }
-function flagWig(id, status, lastPlace) {
+// note: added to how-entered, e.g. " · אושר מול התווית" when staff checked the number against the label
+function flagWig(id, status, lastPlace, note) {
   if (TEST_PAGE) {
     testToast(`בדיקה: נשלחת התראה על פאה ${id} (${status}) — רק למרים`);
-    fetch(TEST_MAIL_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() }) })
+    fetch(TEST_MAIL_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod + (note || ''), last_place: lastPlace || '', timestamp: new Date().toISOString() }) })
       .then(r => r.text()).then(t => testToast(/^ok/.test(t) ? `✓ (בדיקה) התראה על פאה ${id} נשלחה במייל רק למרים` : 'ההתראה לא נשלחה: ' + t)).catch(() => testToast('ההתראה לא נשלחה — אין חיבור'));
     return;
   }
   if (!LOG_URL || !id) return;
   const q = loadScanQueue();
-  q.push({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() });
+  q.push({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod + (note || ''), last_place: lastPlace || '', timestamp: new Date().toISOString() });
   saveScanQueue(q);
   flushScanQueue();
 }
@@ -604,7 +603,6 @@ async function lookup(idArg) {
   clearTimeout(resetTimer);   // don't let the previous "sent" card wipe this lookup
   const id = String(idArg || wigInput.value).trim();
   if (!id) { wigInput.focus(); return; }
-  sendPendingFlag();
   lastLookupId = id;
   wigInput.value = '';   // empty box = ready for the next wig; the number stays on the card
   setManualTyping(false);
@@ -713,22 +711,12 @@ async function lookup(idArg) {
       }
       // Scanned in the store while Master says it is not in the store (Inventory Reserved IS in the store):
       // the script adds it to the "לבדיקה" tab and emails Nadine and Miryam (once per wig per day)
-      // Sold: the alert waits for the ticket photo (sent after the photo, or when the camera is closed with ✕; never
-      // when "wrong number" is pressed). Any other status that is not in the store: the alert goes now.
-      const isTicketStatus = TICKET_STATUSES.includes((masterStatus || '').trim().toLowerCase());
-      if (isTicketStatus) pendingFlag = { id, status: (masterStatus || '').trim() || '(ריק)', lastPlace };
+      // Sold: staff first check the number on the label. "Confirm" sends the alert (row in "לבדיקה" + email), "fix"
+      // looks up the right number instead and sends nothing for this one. Any other status that is not in the
+      // store: the alert goes now, as before.
+      const isSoldCheck = SOLD_CHECK_STATUSES.includes((masterStatus || '').trim().toLowerCase());
+      if (isSoldCheck) openSoldCheck(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
       else if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved') flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
-      // Sold: open the camera straight away to photograph the ticket, and email the photo (see openTicketCamera)
-      if (isTicketStatus) {
-        if (card) {
-          const btn = document.createElement('button');
-          btn.className = 'btn-confirm'; btn.style.marginTop = '12px'; btn.id = 'ticketCardBtn';
-          btn.textContent = '📸 צלמי טיקט';
-          btn.onclick = () => openTicketCamera(id, (masterStatus || '').trim(), lastPlace);
-          card.appendChild(btn);
-        }
-        openTicketCamera(id, (masterStatus || '').trim(), lastPlace);
-      }
       return;
     }
 
@@ -1321,168 +1309,62 @@ async function openScanner() {
   }
 }
 
-// ---- Photo of the ticket ----
-// When a wig that Master says was sold is looked up, the camera opens by itself so the ticket can be photographed;
-// the photo is sent to the Apps Script (LOG_URL), which emails it to TICKET_EMAILS (set in Code.gs).
-// The photo is sent straight away and is NOT kept in the offline queue (it is too big for the phone's storage):
-// if it cannot be sent, the screen says so and the photo stays on screen to try again.
-const TICKET_STATUSES = ['sold'];      // Master statuses (lower case) that open the ticket camera
-const TICKET_MAX_SIDE = 1600;          // the photo is made smaller to this many pixels on its long side
-let ticketStream = null;
-let ticketInfo = null;                 // { id, status, lastPlace }
-let ticketPhoto = '';                  // JPEG, base64 without the "data:" prefix
-let pendingFlag = null;                // the "scanned but sold" alert, held until the photo is sent or the camera is closed
-function sendPendingFlag() {
-  if (!pendingFlag) return;
-  const f = pendingFlag; pendingFlag = null;
-  flagWig(f.id, f.status, f.lastPlace);
+// ---- Wig that Master says was sold: check the number before the alert ----
+// The screen shows the number and asks staff to compare it with the label (a typing or scanning mistake would
+// otherwise send a wrong alert). Confirm: the alert goes (the script adds a row to "לבדיקה" and emails), marked as
+// checked against the label. Fix: a box for the right number (typed, or scanned again), which is looked up instead;
+// nothing is sent for the wrong number. There is no ✕: one of the two has to be chosen.
+const SOLD_CHECK_STATUSES = ['sold'];  // Master statuses (lower case) that get this check
+let soldInfo = null;                   // { id, status, lastPlace }
+function soldShow(which) {
+  document.getElementById('soldAsk').style.display = which === 'ask' ? '' : 'none';
+  document.getElementById('soldFix').style.display = which === 'fix' ? '' : 'none';
 }
-
-function ticketShow(mode) {            // 'live' = camera picture, 'photo' = the photo taken
-  document.getElementById('ticketVideo').style.display = mode === 'live' ? '' : 'none';
-  document.getElementById('ticketImg').style.display = mode === 'photo' ? '' : 'none';
-  document.getElementById('ticketShootBtn').style.display = mode === 'live' ? '' : 'none';
-  document.getElementById('ticketSendBtn').style.display = mode === 'photo' ? '' : 'none';
-  document.getElementById('ticketAgainBtn').style.display = mode === 'photo' ? '' : 'none';
-}
-function stopTicketVideo() {
-  if (ticketStream) { ticketStream.getTracks().forEach(t => t.stop()); ticketStream = null; }
-  document.getElementById('ticketVideo').srcObject = null;
-}
-async function startTicketVideo() {
-  const status = document.getElementById('ticketStatus');
-  status.textContent = '';
-  ticketPhoto = '';
-  ticketShow('live');
-  stopTicketVideo();
-  // The camera that worked for barcodes on this phone (the main rear one), else any rear camera
-  let remembered = '';
-  try { remembered = localStorage.getItem(CAMERA_KEY) || ''; } catch (e) {}
-  const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-  const tries = remembered ? [{ deviceId: { exact: remembered }, ...size }, { facingMode: 'environment', ...size }] : [{ facingMode: 'environment', ...size }];
-  for (const video of tries) {
-    try { ticketStream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); break; } catch (e) {}
-  }
-  if (!ticketStream) {
-    document.getElementById('ticketShootBtn').style.display = 'none';
-    status.textContent = 'לא ניתן לפתוח את המצלמה כאן — לחצי "פתחי את מצלמת הטלפון"';
-    return;
-  }
-  const v = document.getElementById('ticketVideo');
-  v.srcObject = ticketStream;
-  try { await v.play(); } catch (e) {}
-}
-// First a message that the wig was sold, with its number; the camera opens after TICKET_INTRO_SECONDS, or on tap.
-const TICKET_INTRO_SECONDS = 3;
-let ticketIntroTimer = 0;
-function ticketIntroMode(on) {
-  document.getElementById('ticketIntro').style.display = on ? '' : 'none';
-  document.getElementById('ticketCamBtns').style.display = on ? 'none' : '';
-  document.getElementById('ticketStatus').style.display = on ? 'none' : '';
-  if (on) { document.getElementById('ticketVideo').style.display = 'none'; document.getElementById('ticketImg').style.display = 'none'; }
-}
-async function openTicketCamera(id, status, lastPlace) {
+async function openSoldCheck(id, status, lastPlace) {
   if (typeof closeScanner === 'function') await closeScanner();
-  ticketInfo = { id, status, lastPlace };
-  document.getElementById('ticketTitle').textContent = `צילום טיקט · פאה ${id}`;
-  document.getElementById('ticketIntroNum').textContent = id;
-  document.getElementById('ticketIntroStatus').textContent = status ? `(${status})` : '';
-  ticketIntroMode(true);
-  document.getElementById('ticketOverlay').classList.remove('hidden');
-  let left = TICKET_INTRO_SECONDS;
-  const count = document.getElementById('ticketIntroCount');
-  count.textContent = `(${left})`;
-  clearInterval(ticketIntroTimer);
-  ticketIntroTimer = setInterval(() => {
-    left--;
-    if (left <= 0) ticketIntroNext(); else count.textContent = `(${left})`;
-  }, 1000);
-}
-async function ticketIntroNext() {
-  clearInterval(ticketIntroTimer);
-  if (document.getElementById('ticketOverlay').classList.contains('hidden')) return;
-  ticketIntroMode(false);
-  await startTicketVideo();
-}
-// The number was wrong (typed or scanned by mistake): no photo, clear the card, back to the start, ready for the next scan.
-// The box is not selected on purpose, so the on-screen keyboard does not open; the device's scanner works without it.
-function wrongWigNumber() {
-  pendingFlag = null;                  // wrong number: no alert
-  closeTicketCamera();
-  ticketInfo = null; ticketPhoto = '';
-  resultDiv.innerHTML = '';
-  wigInput.value = '';
+  soldInfo = { id, status, lastPlace };
+  document.getElementById('soldNum').textContent = id;
+  document.getElementById('soldStatus').textContent = status ? `(${status} במלאי)` : '';
+  document.getElementById('soldMsg').textContent = '';
+  document.getElementById('soldYesBtn').disabled = false;
+  soldShow('ask');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  window.history.replaceState({}, document.title, window.location.pathname);
-  window.scrollTo(0, 0);
+  document.getElementById('ticketOverlay').classList.remove('hidden');
 }
-function closeTicketCamera() {
-  clearInterval(ticketIntroTimer);
-  sendPendingFlag();                   // closed with ✕ (or after sending): the alert still goes
-  stopTicketVideo();
+function closeSoldCheck() {
   document.getElementById('ticketOverlay').classList.add('hidden');
+  soldInfo = null;
   setTimeout(keepScanFocus, 50);
 }
-// Draws a picture (video frame or photo) smaller, as JPEG
-function ticketJpeg(source, w, h) {
-  const k = Math.min(1, TICKET_MAX_SIDE / Math.max(w, h));
-  const c = document.createElement('canvas');
-  c.width = Math.round(w * k); c.height = Math.round(h * k);
-  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
+function soldConfirm() {
+  if (!soldInfo) return;
+  const f = soldInfo;
+  document.getElementById('soldYesBtn').disabled = true;
+  flagWig(f.id, f.status, f.lastPlace, ' · אושר מול התווית');
+  document.getElementById('soldMsg').textContent = '✓ נרשם לבדיקה';
+  const card = resultDiv.querySelector('.result-card');
+  if (card) { const note = document.createElement('div'); note.className = 'scan-error'; note.style.marginTop = '10px'; note.textContent = '✓ אושר שהמספר תואם לתווית · נרשם לבדיקה'; card.appendChild(note); }
+  setTimeout(closeSoldCheck, 1200);
 }
-function ticketShowPhoto(dataUrl) {
-  ticketPhoto = dataUrl.split(',')[1] || '';
-  document.getElementById('ticketImg').src = dataUrl;
-  stopTicketVideo();
-  ticketShow('photo');
-  document.getElementById('ticketStatus').textContent = 'רואים את הטיקט ברור? אם כן — שלחי';
+function soldFixOpen() {
+  soldShow('fix');
+  const box = document.getElementById('soldFixInput');
+  box.value = '';
+  document.getElementById('soldFixMsg').textContent = '';
+  setTimeout(() => box.focus(), 50);
 }
-function shootTicket() {
-  const v = document.getElementById('ticketVideo');
-  if (!v.videoWidth) return;
-  ticketShowPhoto(ticketJpeg(v, v.videoWidth, v.videoHeight));
+function soldFixBack() { soldShow('ask'); }
+function soldFixSubmit() {
+  const box = document.getElementById('soldFixInput');
+  const v = (box.value || '').replace(/\D/g, '');
+  if (v.length < 4) { document.getElementById('soldFixMsg').textContent = 'הקלידי את מספר הפאה שעל התווית'; box.focus(); return; }
+  closeSoldCheck();                    // nothing is sent for the wrong number
+  resetEntryTiming();
+  entryMethod = 'תוקן ידנית';
+  wigInput.value = v;
+  lookup();
 }
-function ticketFromFile(input) {
-  const file = input.files && input.files[0];
-  input.value = '';
-  if (!file) return;
-  const img = new Image();
-  img.onload = () => { ticketShowPhoto(ticketJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(img.src); };
-  img.onerror = () => { document.getElementById('ticketStatus').textContent = 'לא ניתן לפתוח את התמונה — נסי שוב'; };
-  img.src = URL.createObjectURL(file);
-}
-async function sendTicket() {
-  if (!ticketPhoto || !ticketInfo) return;
-  const status = document.getElementById('ticketStatus');
-  const sendBtn = document.getElementById('ticketSendBtn');
-  sendBtn.disabled = true;
-  status.textContent = 'שולחת...';
-  let reply = '';
-  try {
-    const res = await fetch(TEST_PAGE ? TEST_MAIL_URL : LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      // with_alert: this photo also stands for the "scanned but sold" alert, so the script sends ONE email (with the
-      // photo) and does the alert's sheet work; no separate alert is sent after it
-      body: JSON.stringify({ type: 'ticket', wig_id: String(ticketInfo.id), status: ticketInfo.status, last_place: ticketInfo.lastPlace || '',
-        method: entryMethod, timestamp: new Date().toISOString(), image: ticketPhoto, with_alert: !!pendingFlag }) });
-    reply = res.ok ? await res.text() : '';
-  } catch (e) { reply = ''; }
-  sendBtn.disabled = false;
-  if (/^ok: ticket/.test(reply)) {
-    status.textContent = TEST_PAGE ? '✓ (בדיקה) התמונה נשלחה במייל רק למרים' : '✓ התמונה נשלחה';
-    pendingFlag = null;                // the photo email was the alert
-    const cardBtn = document.getElementById('ticketCardBtn');
-    if (cardBtn) {
-      const note = document.createElement('div');
-      note.className = 'ticket-note';
-      note.textContent = '✓ צילום הטיקט נשלח';
-      cardBtn.replaceWith(note);
-    }
-    setTimeout(closeTicketCamera, 1200);
-  } else {
-    status.textContent = 'התמונה לא נשלחה — בדקי חיבור לאינטרנט ולחצי שוב "שלחי"';
-  }
-}
+document.getElementById('soldFixInput').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); soldFixSubmit(); } });
 
 async function closeScanner() {
   const overlay = document.getElementById('scanOverlay');
