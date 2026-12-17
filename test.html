@@ -153,7 +153,7 @@
   <div class="card">
     <label class="field-label">מזהה פאה</label>
     <div class="input-row">
-      <input type="number" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="numeric" autocomplete="off" />
+      <input type="text" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
       <button class="btn" onclick="entryMethod = methodFromKeys(); lookup()">בדיקה</button>
     </div>
     <button class="btn-scan" onclick="openScanner()">📷 סריקת ברקוד</button>
@@ -414,6 +414,7 @@ const wigInput  = document.getElementById('wigInput');
 const resultDiv = document.getElementById('result');
 
 wigInput.addEventListener('keydown', e => {
+  if (typeof overlayOpen === 'function' && overlayOpen()) { e.preventDefault(); return; }   // a camera screen is open
   if (e.key === 'Enter' || (e.key === 'Tab' && wigInput.value.trim())) {
     if (e.key === 'Tab') e.preventDefault();   // some scanners end with Tab instead of Enter
     clearTimeout(autoLookupTimer);
@@ -431,6 +432,8 @@ const AUTO_QUIET_MS = 250;       // and nothing more arrived for this long
 let autoLookupTimer = 0;
 let inputStartAt = 0;
 wigInput.addEventListener('input', () => {
+  // a camera screen is open: a scan now must not start a lookup underneath it
+  if (typeof overlayOpen === 'function' && overlayOpen()) { wigInput.value = ''; return; }
   if (resultDiv.innerHTML) resultDiv.innerHTML = '';
   clearTimeout(autoLookupTimer);
   const v = wigInput.value.trim();
@@ -482,6 +485,41 @@ document.addEventListener('keydown', e => {
     finishGlobalScan();
   }
 });
+
+// The store's Urovo devices send the scanned number only into a box that is selected. So the wig number box stays
+// selected all the time, with the on-screen keyboard turned off (inputmode "none"), and the scanner always has
+// somewhere to type. Tapping the box turns the keyboard on, for typing a number by hand; after the lookup it goes off again.
+// The box gives way to the drawer and wall boxes, and to the camera screens, and comes back when they are done.
+function overlayOpen() {
+  return !document.getElementById('scanOverlay').classList.contains('hidden') ||
+         !document.getElementById('ticketOverlay').classList.contains('hidden');
+}
+function keepScanFocus() {
+  if (overlayOpen()) return;
+  const a = document.activeElement;
+  if (a && a !== wigInput && a !== document.body && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return;
+  if (a !== wigInput) { try { wigInput.focus({ preventScroll: true }); } catch (e) { wigInput.focus(); } }
+}
+function setManualTyping(on) {
+  const want = on ? 'numeric' : 'none';
+  if (wigInput.getAttribute('inputmode') === want) return;
+  wigInput.setAttribute('inputmode', want);
+  if (document.activeElement === wigInput) {      // the keyboard follows inputmode only when the box is selected anew
+    wigInput.blur();
+    setTimeout(() => keepScanFocus(), 0);
+  }
+}
+wigInput.addEventListener('pointerdown', () => {
+  if (wigInput.getAttribute('inputmode') !== 'numeric') {
+    wigInput.setAttribute('inputmode', 'numeric');
+    if (document.activeElement === wigInput) { wigInput.blur(); setTimeout(() => wigInput.focus(), 0); }
+  }
+});
+wigInput.addEventListener('blur', () => setTimeout(keepScanFocus, 250));
+document.addEventListener('click', () => setTimeout(keepScanFocus, 50));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(keepScanFocus, 100); });
+window.addEventListener('focus', () => setTimeout(keepScanFocus, 100));
+setTimeout(keepScanFocus, 0);
 
 // Auto-lookup from URL param
 window.addEventListener('load', () => {
@@ -569,6 +607,7 @@ async function lookup(idArg) {
   sendPendingFlag();
   lastLookupId = id;
   wigInput.value = '';   // empty box = ready for the next wig; the number stays on the card
+  setManualTyping(false);
   clearTimeout(autoLookupTimer); inputStartAt = 0; firstKeyAt = 0;
   logScan(id);   // every number that is looked up gets a line in the Scan Log, found or not
   window.history.replaceState({}, document.title, window.location.pathname);
@@ -1382,6 +1421,7 @@ function closeTicketCamera() {
   sendPendingFlag();                   // closed with ✕ (or after sending): the alert still goes
   stopTicketVideo();
   document.getElementById('ticketOverlay').classList.add('hidden');
+  setTimeout(keepScanFocus, 50);
 }
 // Draws a picture (video frame or photo) smaller, as JPEG
 function ticketJpeg(source, w, h) {
@@ -1452,6 +1492,7 @@ async function closeScanner() {
     scannerRunning = false;
   }
   overlay.classList.add('hidden');
+  setTimeout(keepScanFocus, 50);
 }
 
 function onScanSuccess(decodedText) {
