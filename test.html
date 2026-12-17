@@ -1386,5 +1386,26 @@ function onScanSuccess(decodedText) {
   lookup();
 }
 </script>
+<div id="diag" style="position:fixed;left:6px;right:6px;bottom:6px;z-index:3000;background:rgba(0,0,0,0.82);color:#0f0;font:12px/1.35 monospace;direction:ltr;text-align:left;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap;"></div>
+<script>
+(function(){
+  const box = document.getElementById('diag'); const lines = [];
+  const t0 = Date.now();
+  function stamp(){ return ((Date.now()-t0)/1000).toFixed(1)+'s'; }
+  function add(msg){ lines.push(stamp()+' '+msg); while (lines.length > 6) lines.shift(); draw(); }
+  function draw(){
+    const a = document.activeElement; const sel = a === wigInput ? 'YES' : (a && a.id ? a.id : (a ? a.tagName : 'none'));
+    box.textContent = 'box selected: ' + sel + ' | keyboard mode: ' + wigInput.getAttribute('inputmode') + '\n' + lines.join('\n');
+  }
+  wigInput.addEventListener('focus', () => add('box FOCUS'));
+  wigInput.addEventListener('blur', () => add('box blur'));
+  document.addEventListener('keydown', e => add('key ' + JSON.stringify(e.key) + ' on ' + (e.target.id || e.target.tagName)), true);
+  document.addEventListener('input', e => add('input ' + (e.inputType||'') + ' ' + JSON.stringify(e.data) + ' value=' + JSON.stringify(e.target.value)), true);
+  document.addEventListener('paste', e => add('paste'), true);
+  document.addEventListener('compositionend', e => add('composition ' + JSON.stringify(e.data)), true);
+  document.addEventListener('visibilitychange', () => add('page ' + (document.hidden ? 'hidden' : 'visible')));
+  setInterval(draw, 500); draw();
+})();
+</script>
 </body>
 </html>
