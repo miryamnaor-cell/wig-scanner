@@ -131,6 +131,14 @@
   .task-row.done .where { color: var(--green-text); }
   .task-empty { font-size: 14px; color: var(--text-hint); text-align: center; padding: 10px; }
 
+  /* "Is this the right number?" pop-up */
+  .confirm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 900; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .confirm-overlay.hidden { display: none; }
+  .confirm-box { width: 100%; max-width: 400px; background: var(--surface); border-radius: var(--radius); padding: 1.5rem; text-align: center; animation: fadeIn 0.2s ease; }
+  .confirm-box .q { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+  .confirm-box .num { font-size: 40px; font-weight: 700; direction: ltr; letter-spacing: 0.04em; }
+  .confirm-box .why { font-size: 14px; color: var(--red-text); margin: 6px 0 4px; }
+
   /* Scanner overlay */
   .scan-overlay { position: fixed; inset: 0; background: #000; z-index: 1000; display: flex; flex-direction: column; }
   .scan-overlay.hidden { display: none; }
@@ -177,6 +185,16 @@
   <div id="result"></div>
   </div>
   <div class="footer">wigbox · Extra Inventory Management</div>
+</div>
+
+<div class="confirm-overlay hidden" id="confirmNumOverlay">
+  <div class="confirm-box">
+    <div class="q">האם את בטוחה שזה מספר הפאה הנכון?</div>
+    <div class="num" id="confirmNumNum"></div>
+    <div class="why">לפי המערכת הפאה לא בחנות: <span id="confirmNumStatus"></span></div>
+    <button class="btn-confirm" onclick="answerRightNumber(true)">כן, זה המספר הנכון</button>
+    <button class="btn-skip" onclick="answerRightNumber(false)">לא — לסרוק שוב</button>
+  </div>
 </div>
 
 <div class="scan-overlay hidden" id="scanOverlay">
@@ -588,6 +606,7 @@ async function lookup(idArg) {
     }
 
     if (masterType !== 'instock') {
+     const showNotInStore = () => {
       // Not in stock — if it is also marked חפיפה, offer to clear the wash status
       showResult(id, masterType, masterLabel, '', '', null, null, inWash);
       // Where it was last recorded, small, for whoever checks it
@@ -611,6 +630,15 @@ async function lookup(idArg) {
       // someone checking a wig that is already on the list, not a wig found in the store.
       if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved' && entryMethod !== 'קישור')
         flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
+     };
+      // A wig that is not in the store (sold, wish list, ordered...) was probably mistyped or misread: ask first.
+      // Inventory Reserved IS in the store, and a wig opened from a link is being checked on purpose: no question.
+      // Only "yes" shows the card (and adds it to "לבדיקה"); "no" goes back to scanning and records nothing more.
+      if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved' && entryMethod !== 'קישור') {
+        askRightNumber(id, masterLabel, showNotInStore);
+      } else {
+        showNotInStore();
+      }
       return;
     }
 
@@ -1029,6 +1057,23 @@ async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentL
     btn.textContent = originalLabel;
     alert('שגיאה בשליחה — בדקי חיבור ונסי שוב');
   }
+}
+
+// ---- "Is this the right number?" pop-up (wig not in the store) ----
+let pendingNotInStore = null;
+function askRightNumber(id, label, onYes) {
+  pendingNotInStore = onYes;
+  resultDiv.innerHTML = '';
+  document.getElementById('confirmNumNum').textContent = id;
+  document.getElementById('confirmNumStatus').textContent = label;
+  document.getElementById('confirmNumOverlay').classList.remove('hidden');
+}
+function answerRightNumber(yes) {
+  document.getElementById('confirmNumOverlay').classList.add('hidden');
+  const go = pendingNotInStore;
+  pendingNotInStore = null;
+  if (yes && go) go();
+  else reset();
 }
 
 // ---- Task list tab ----
