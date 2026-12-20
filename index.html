@@ -10,6 +10,8 @@
 <title>סורק פאות</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- A stronger barcode reader (zxing-cpp) for phones that have none built in, such as iPhones. It loads its decoder from jsDelivr. -->
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/polyfill.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -135,7 +137,7 @@
   <div class="card">
     <label class="field-label">מזהה פאה</label>
     <div class="input-row">
-      <input type="number" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="numeric" autocomplete="off" />
+      <input type="text" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
       <button class="btn" onclick="entryMethod = methodFromKeys(); lookup()">בדיקה</button>
     </div>
     <button class="btn-scan" onclick="openScanner()">📷 סריקת ברקוד</button>
@@ -355,10 +357,110 @@ const wigInput  = document.getElementById('wigInput');
 const resultDiv = document.getElementById('result');
 
 wigInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { entryMethod = methodFromKeys(); lookup(); }
+  if (typeof overlayOpen === 'function' && overlayOpen()) { e.preventDefault(); return; }   // a camera screen is open
+  if (e.key === 'Enter' || (e.key === 'Tab' && wigInput.value.trim())) {
+    if (e.key === 'Tab') e.preventDefault();   // some scanners end with Tab instead of Enter
+    clearTimeout(autoLookupTimer);
+    entryMethod = methodFromKeys(); lookup();
+  }
   else if (/^\d$/.test(e.key)) noteKey();
 });
-wigInput.addEventListener('input',   () => { if (resultDiv.innerHTML) resultDiv.innerHTML = ''; });
+// A scanner (or scanning app) types the whole number in a fraction of a second. If it does not press Enter after it,
+// look the number up by itself once the typing stops. A person typing by hand is far slower, so this never fires for
+// them; they still press Enter or the button. Uses the input event, because on Android the keyboard does not report
+// which keys were pressed.
+const AUTO_MIN_DIGITS = 4;       // wig numbers are 5 digits
+const AUTO_MAX_TYPE_MS = 400;    // whole number arrived within this time
+const AUTO_QUIET_MS = 250;       // and nothing more arrived for this long
+let autoLookupTimer = 0;
+let inputStartAt = 0;
+wigInput.addEventListener('input', () => {
+  // a camera screen is open: a scan now must not start a lookup underneath it
+  if (typeof overlayOpen === 'function' && overlayOpen()) { wigInput.value = ''; return; }
+  if (resultDiv.innerHTML) resultDiv.innerHTML = '';
+  clearTimeout(autoLookupTimer);
+  const v = wigInput.value.trim();
+  if (!v) { inputStartAt = 0; return; }
+  if (!inputStartAt || v.length <= 1) inputStartAt = Date.now();
+  if (!firstKeyAt) firstKeyAt = inputStartAt;
+  const started = inputStartAt;
+  autoLookupTimer = setTimeout(() => {
+    const now = wigInput.value.trim();
+    if (now.length >= AUTO_MIN_DIGITS && /^\d+$/.test(now) && Date.now() - AUTO_QUIET_MS - started < AUTO_MAX_TYPE_MS) {
+      entryMethod = 'סורק ברקוד';
+      lookup();
+    }
+  }, AUTO_QUIET_MS);
+});
+
+// The store's device has a scanner built in that types the number as if on a keyboard. Catch that typing even when
+// nobody tapped the box first, so staff can just scan. The box is not focused for this on purpose: focusing it on
+// Android opens the on-screen keyboard over the screen. A scanner types each digit a few milliseconds apart; a person
+// pressing keys on a keyboard is much slower, so hand typing outside the box is ignored.
+const SCAN_KEY_GAP_MS = 60;     // max time between two digits from a scanner
+let scanBuf = '';
+let scanLastAt = 0;
+let scanBufTimer = 0;
+function finishGlobalScan() {
+  clearTimeout(scanBufTimer);
+  const code = scanBuf; scanBuf = '';
+  if (code.length >= AUTO_MIN_DIGITS) {
+    wigInput.value = code;
+    entryMethod = 'סורק ברקוד';
+    lookup();
+  }
+}
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  // typing into a box (the wig box, a drawer or wall box) is handled by that box
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (!document.getElementById('scanOverlay').classList.contains('hidden')) return;   // camera scan is open
+  const now = Date.now();
+  if (/^\d$/.test(e.key)) {
+    if (now - scanLastAt > SCAN_KEY_GAP_MS) scanBuf = '';   // too slow: start over (a person, or a new scan)
+    scanBuf += e.key; scanLastAt = now;
+    clearTimeout(scanBufTimer);
+    scanBufTimer = setTimeout(finishGlobalScan, AUTO_QUIET_MS);   // scanner that sends no Enter
+    e.preventDefault();
+  } else if ((e.key === 'Enter' || e.key === 'Tab') && scanBuf && now - scanLastAt <= SCAN_KEY_GAP_MS * 3) {
+    e.preventDefault();
+    finishGlobalScan();
+  }
+});
+
+// The store's Urovo devices send the scanned number only into a box that is selected. So the wig number box stays
+// selected all the time, with the on-screen keyboard turned off (inputmode "none"), and the scanner always has
+// somewhere to type. Tapping the box turns the keyboard on, for typing a number by hand; after the lookup it goes off again.
+// The box gives way to the drawer and wall boxes, and to the camera screens, and comes back when they are done.
+function overlayOpen() {
+  return !document.getElementById('scanOverlay').classList.contains('hidden');
+}
+function keepScanFocus() {
+  if (overlayOpen()) return;
+  const a = document.activeElement;
+  if (a && a !== wigInput && a !== document.body && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return;
+  if (a !== wigInput) { try { wigInput.focus({ preventScroll: true }); } catch (e) { wigInput.focus(); } }
+}
+function setManualTyping(on) {
+  const want = on ? 'numeric' : 'none';
+  if (wigInput.getAttribute('inputmode') === want) return;
+  wigInput.setAttribute('inputmode', want);
+  if (document.activeElement === wigInput) {      // the keyboard follows inputmode only when the box is selected anew
+    wigInput.blur();
+    setTimeout(() => keepScanFocus(), 0);
+  }
+}
+wigInput.addEventListener('pointerdown', () => {
+  if (wigInput.getAttribute('inputmode') !== 'numeric') {
+    wigInput.setAttribute('inputmode', 'numeric');
+    if (document.activeElement === wigInput) { wigInput.blur(); setTimeout(() => wigInput.focus(), 0); }
+  }
+});
+wigInput.addEventListener('blur', () => setTimeout(keepScanFocus, 250));
+document.addEventListener('click', () => setTimeout(keepScanFocus, 50));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(keepScanFocus, 100); });
+window.addEventListener('focus', () => setTimeout(keepScanFocus, 100));
+setTimeout(keepScanFocus, 0);
 
 // Auto-lookup from URL param
 window.addEventListener('load', () => {
@@ -466,6 +568,8 @@ async function lookup(idArg) {
   if (!id) { wigInput.focus(); return; }
   lastLookupId = id;
   wigInput.value = '';   // empty box = ready for the next wig; the number stays on the card
+  setManualTyping(false);
+  clearTimeout(autoLookupTimer); inputStartAt = 0; firstKeyAt = 0;
   logScan(id);   // every number that is looked up gets a line in the Scan Log, found or not
   window.history.replaceState({}, document.title, window.location.pathname);
 
@@ -1006,14 +1110,17 @@ let cameras = [];             // [{ id, label }], best first
 let cameraIndex = 0;          // which one is showing
 let cameraToken = 0;          // cancels the "is the picture black?" check when the camera changes or the scanner closes
 let autoSwitchCount = 0;      // automatic switches since the scanner was opened (so it never loops)
-const CAMERA_KEY = 'wigCameraId';   // the camera that worked on this phone
+const CAMERA_KEY = 'wigCameraId2';  // the camera that worked on this phone (new name in Dec 2026: phones that had
+                                    // remembered the ultra-wide camera choose again with the Hebrew camera names)
 const CAM_CHECK_MS = 1500;          // how long to wait before looking at the picture, and between looks
 const CAM_CHECKS = 3;               // how many looks before deciding the picture is black
 
 // Back cameras first; names that look like an extra camera (wide, macro, infrared, night...) go after the main ones.
+// The names are in the phone's language: an iPhone in Hebrew says "מצלמה אחורית" for the main rear camera and
+// "מצלמה אולטרה רחבה אחורית" for the ultra-wide one, which cannot focus close and leaves the barcode blurred.
 function sortCameras(list) {
-  const isBack  = c => /back|rear|environment|world/i.test(c.label || '');
-  const isExtra = c => /ultra|wide|macro|depth|tele|thermal|infra|\bir\b|night|mono/i.test(c.label || '');
+  const isBack  = c => /back|rear|environment|world|אחורית/i.test(c.label || '');
+  const isExtra = c => /ultra|wide|macro|depth|tele|thermal|infra|\bir\b|night|mono|אולטרה|רחבה|כפולה|משולשת|טלפוטו|מאקרו|עומק/i.test(c.label || '');
   const rank = c => (isBack(c) ? 0 : 2) + (isExtra(c) ? 1 : 0);
   return list.map((c, i) => ({ id: c.id, label: c.label || '', i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 }
@@ -1105,6 +1212,23 @@ async function switchCamera() {
   await restartCamera();
 }
 
+// The stronger reader needs its decoder file from the internet. If it cannot be loaded (or there is no reader at all),
+// the scanner uses the reader inside html5-qrcode instead, as before. Checked once, then remembered.
+let detectorCheck = null;
+function barcodeDetectorWorks() {
+  if (!detectorCheck) detectorCheck = (async () => {
+    if (typeof BarcodeDetector === 'undefined') return false;
+    try {
+      const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+      const tryIt = new BarcodeDetector({ formats: ['code_128'] }).detect(c);
+      await Promise.race([tryIt, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]);
+      return true;
+    } catch (e) { return false; }
+  })();
+  return detectorCheck;
+}
+window.addEventListener('load', () => { barcodeDetectorWorks(); });   // start loading it early, so the first scan is quick
+
 async function openScanner() {
   const overlay = document.getElementById('scanOverlay');
   const errEl = document.getElementById('scanError');
@@ -1118,9 +1242,11 @@ async function openScanner() {
     return;
   }
 
+  const useDetector = await barcodeDetectorWorks();
   try {
-    // Use the phone's own barcode reader where there is one (Android Chrome): faster and better with small barcodes
-    html5QrCode = new Html5Qrcode('qr-reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    // Use a built-in barcode reader (the phone's own on Android Chrome, the zxing-cpp one loaded above elsewhere).
+    // Only Code 128, the type on the Wigbox tags: fewer types to try means more tries per second.
+    html5QrCode = new Html5Qrcode('qr-reader', { formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128], experimentalFeatures: { useBarCodeDetectorIfSupported: useDetector }, verbose: false });
     let list = [];
     try { list = await Html5Qrcode.getCameras(); } catch (e) { list = []; }
     cameras = sortCameras(list || []);
@@ -1154,6 +1280,7 @@ async function closeScanner() {
     scannerRunning = false;
   }
   overlay.classList.add('hidden');
+  setTimeout(keepScanFocus, 50);
 }
 
 function onScanSuccess(decodedText) {
