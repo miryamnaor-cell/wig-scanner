@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="סורק פאות">
+<title>סורק פאות – בדיקה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F5F4F0; --surface: #FFFFFF; --border: rgba(0,0,0,0.10);
+    --text-primary: #1A1A18; --text-secondary: #6B6B65; --text-hint: #A8A8A0;
+    --green-bg: #EAF3DE; --green-text: #27500A; --green-border: #97C459;
+    --blue-bg: #E6F1FB; --blue-text: #0C447C; --blue-border: #85B7EB;
+    --amber-bg: #FAEEDA; --amber-text: #633806; --amber-border: #EF9F27;
+    --red-bg: #FDECEA; --red-text: #7A1F1F; --red-border: #E57373;
+    --purple-bg: #F3EEFB; --purple-text: #4A1D7A; --purple-border: #B39DDB;
+    --grey-bg: #F0F0EE; --grey-text: #444442; --grey-border: #AAAAAA;
+    --radius: 16px; --radius-sm: 10px;
+  }
+  html, body { height: 100%; background: var(--bg); font-family: 'Heebo', sans-serif; color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+  .page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem 3rem; }
+  .header { text-align: center; margin-bottom: 2rem; }
+  .header h1 { font-size: 22px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+  .header p { font-size: 13px; color: var(--text-hint); }
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1.5rem; width: 100%; max-width: 440px; margin-bottom: 1rem; }
+  .field-label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 8px; letter-spacing: 0.04em; }
+  .input-row { display: flex; gap: 8px; }
+  .input-row input {
+    flex: 1; font-family: 'Heebo', sans-serif; font-size: 20px; font-weight: 500;
+    padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--bg); color: var(--text-primary); -webkit-appearance: none; appearance: none; outline: none;
+  }
+  .input-row input:focus { border-color: rgba(0,0,0,0.35); }
+  .input-row input::placeholder { color: var(--text-hint); font-size: 15px; font-weight: 400; }
+  .btn { padding: 12px 16px; background: var(--text-primary); color: #fff; border: none; border-radius: var(--radius-sm); font-family: 'Heebo', sans-serif; font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .btn:active { opacity: 0.8; }
+  .btn-scan { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 10px; padding: 12px 16px; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: 'Heebo', sans-serif; font-size: 15px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn-scan:active { opacity: 0.7; }
+  .hint { font-size: 12px; color: var(--text-hint); text-align: center; margin-top: 8px; }
+
+  .last-place { margin-top: 12px; font-size: 13px; opacity: 0.75; text-align: center; }
+  .result-card { width: 100%; max-width: 440px; border-radius: var(--radius); padding: 1.5rem; border: 1px solid; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .c-none     { background: var(--green-bg);  border-color: var(--green-border); }
+  .c-action   { background: var(--amber-bg);  border-color: var(--amber-border); }
+  .c-sold     { background: var(--red-bg);    border-color: var(--red-border); }
+  .c-order    { background: var(--purple-bg); border-color: var(--purple-border); }
+  .c-wash     { background: var(--grey-bg);   border-color: var(--grey-border); }
+  .c-storage  { background: var(--blue-bg);   border-color: var(--blue-border); }
+  .c-error    { background: #fff0f0; border-color: #f09595; }
+  .c-success  { background: var(--green-bg);  border-color: var(--green-border); }
+
+  .status-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
+  .c-none    .status-badge { background: var(--green-border);  color: var(--green-text); }
+  .c-action  .status-badge { background: var(--amber-border);  color: var(--amber-text); }
+  .c-sold    .status-badge { background: var(--red-border);    color: var(--red-text); }
+  .c-order   .status-badge { background: var(--purple-border); color: var(--purple-text); }
+  .c-wash    .status-badge { background: var(--grey-border);   color: var(--grey-text); }
+  .c-storage .status-badge { background: var(--blue-border);   color: var(--blue-text); }
+  .c-error   .status-badge { background: #f09595; color: #501313; }
+  .c-success .status-badge { background: var(--green-border);  color: var(--green-text); }
+
+  .result-action { font-size: 24px; font-weight: 700; line-height: 1.2; margin-bottom: 14px; }
+  .c-none    .result-action { color: var(--green-text); }
+  .c-action  .result-action { color: var(--amber-text); }
+  .c-sold    .result-action { color: var(--red-text); }
+  .c-order   .result-action { color: var(--purple-text); }
+  .c-wash    .result-action { color: var(--grey-text); }
+  .c-storage .result-action { color: var(--blue-text); }
+  .c-error   .result-action { color: #A32D2D; }
+  .c-success .result-action { color: var(--green-text); }
+
+  .detail-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 0; }
+  .detail-row + .detail-row { border-top: 0.5px solid rgba(0,0,0,0.08); }
+  .dk { font-size: 13px; color: rgba(0,0,0,0.45); white-space: nowrap; }
+  .dv { font-size: 13px; font-weight: 500; color: var(--text-primary); text-align: left; word-break: break-word; }
+  .err-detail { font-size: 12px; color: rgba(0,0,0,0.6); background: rgba(0,0,0,0.04); border-radius: 8px; padding: 8px 10px; margin-top: 10px; text-align: right; line-height: 1.5; }
+  .err-detail a { color: #0C447C; text-decoration: underline; }
+
+  .btn-confirm { width: 100%; margin-top: 14px; padding: 14px; font-size: 16px; border-radius: var(--radius-sm); border: none; font-family: 'Heebo', sans-serif; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; background: #854F0B; color: #fff; }
+  .btn-confirm.display { background: #185FA5; }
+  .btn-confirm:active { opacity: 0.8; }
+  .btn-confirm:disabled { opacity: 0.5; }
+  .btn-skip { width: 100%; margin-top: 8px; padding: 10px; font-size: 14px; border-radius: var(--radius-sm); border: 0.5px solid rgba(0,0,0,0.15); background: transparent; font-family: 'Heebo', sans-serif; font-weight: 500; color: var(--text-secondary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn-stay { width: 100%; margin-top: 14px; padding: 14px; font-size: 16px; border-radius: var(--radius-sm); border: none; font-family: 'Heebo', sans-serif; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; background: var(--text-primary); color: #fff; }
+  .btn-stay:active { opacity: 0.8; }
+  .btn-move-subtle { width: 100%; margin-top: 8px; padding: 10px; font-size: 14px; border-radius: var(--radius-sm); border: 0.5px solid rgba(0,0,0,0.15); background: transparent; font-family: 'Heebo', sans-serif; font-weight: 500; color: var(--text-secondary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn-move-subtle:disabled { opacity: 0.5; }
+
+  .drawer-pick { margin-top: 10px; padding: 12px; background: rgba(255,255,255,0.6); border-radius: var(--radius-sm); }
+  .drawer-error { min-height: 18px; margin: 6px 0; font-size: 12px; color: #A32D2D; }
+  .drawer-pick input { width: 100%; font-family: 'Heebo', sans-serif; font-size: 22px; font-weight: 500; text-transform: uppercase; text-align: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-primary); }
+  .drawer-pick select { width: 100%; font-family: 'Heebo', sans-serif; font-size: 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-primary); }
+  .wig-banner { text-align: center; margin-bottom: 14px; padding: 8px 10px; background: rgba(0,0,0,0.07); border-radius: 12px; }
+  .wig-banner .lbl { display: block; font-size: 12px; color: rgba(0,0,0,0.55); }
+  .wig-banner .num { display: block; font-size: 36px; font-weight: 700; letter-spacing: 0.04em; direction: ltr; line-height: 1.2; }
+  .home-box { text-align: center; margin: 0 0 14px; padding: 10px 12px; background: #fff; border: 2px solid rgba(0,0,0,0.18); border-radius: 12px; }
+  .home-box .lbl { display: block; font-size: 12px; color: rgba(0,0,0,0.55); }
+  .home-box .val { display: block; font-size: 30px; font-weight: 700; line-height: 1.25; }
+  .home-box .sub { display: block; font-size: 14px; color: rgba(0,0,0,0.65); }
+  .loading-card { width: 100%; max-width: 440px; padding: 2rem; text-align: center; color: var(--text-secondary); font-size: 14px; }
+  .spinner { width: 24px; height: 24px; border: 2px solid rgba(0,0,0,0.12); border-top-color: var(--text-primary); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .footer { margin-top: auto; padding-top: 2rem; font-size: 11px; color: var(--text-hint); text-align: center; }
+
+  /* Tabs: scan / task list */
+  .tabs { display: flex; gap: 6px; width: 100%; max-width: 440px; margin-bottom: 1rem; background: rgba(0,0,0,0.05); padding: 4px; border-radius: var(--radius-sm); }
+  .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; background: transparent; font-family: 'Heebo', sans-serif; font-size: 15px; font-weight: 500; color: var(--text-secondary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .tab-btn.active { background: var(--surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .panel { width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .panel.hidden { display: none; }
+  .task-section { width: 100%; max-width: 440px; margin-bottom: 1.25rem; }
+  .task-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 700; margin: 0 4px 8px; }
+  .task-head .count { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+  .task-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: right; padding: 12px 14px; margin-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: 'Heebo', sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .task-row:active { opacity: 0.7; }
+  .task-row .sn { font-size: 20px; font-weight: 700; direction: ltr; }
+  .task-row .code { display: block; font-size: 12px; color: var(--text-secondary); }
+  .task-row .where { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .task-row.to-display .where { color: var(--blue-text); }
+  .task-row.to-drawer .where { color: var(--amber-text); }
+  .task-row.done { opacity: 0.45; }
+  .task-row.done .where { color: var(--green-text); }
+  .task-empty { font-size: 14px; color: var(--text-hint); text-align: center; padding: 10px; }
+
+  /* Scanner overlay */
+  .scan-overlay { position: fixed; inset: 0; background: #000; z-index: 1000; display: flex; flex-direction: column; }
+  .scan-overlay.hidden { display: none; }
+  .scan-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; color: #fff; }
+  .scan-header span { font-size: 15px; font-weight: 500; }
+  .scan-close { background: rgba(255,255,255,0.15); border: none; color: #fff; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
+  #qr-reader { width: 100%; direction: ltr; }
+  #qr-reader video { object-fit: cover; }
+  .scan-hint { color: rgba(255,255,255,0.7); text-align: center; font-size: 13px; padding: 12px 16px 20px; }
+  .scan-error { color: #ffb3b3; text-align: center; font-size: 13px; padding: 0 16px 16px; }
+  .scan-cam { color: rgba(255,255,255,0.55); text-align: center; font-size: 11px; padding: 6px 16px 0; direction: ltr; }
+  .scan-switch { margin: 8px auto 0; display: block; background: rgba(255,255,255,0.15); border: none; color: #fff; border-radius: 20px; padding: 8px 18px; font-family: 'Heebo', sans-serif; font-size: 14px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div style="width:100%;max-width:440px;margin-bottom:1rem;padding:10px;border-radius:10px;background:#C62828;color:#fff;text-align:center;font-weight:700;">⚠ גרסת בדיקה — שום דבר לא נשמר</div>
+  <div class="header">
+    <h1>סורק פאות</h1>
+    <p>בדיקת סטטוס ומיקום</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabScan" onclick="showTab('scan')">📷 סריקה</button>
+    <button class="tab-btn" id="tabTasks" onclick="showTab('tasks')">📋 משימות</button>
+  </div>
+
+  <div class="panel hidden" id="tasksPanel">
+    <button class="btn-scan" style="max-width:440px; margin:0 0 1rem;" onclick="loadTasks()">↻ רענון הרשימה</button>
+    <div id="tasksList" style="width:100%; display:flex; flex-direction:column; align-items:center;"></div>
+  </div>
+
+  <div class="panel" id="scanPanel">
+  <div class="card">
+    <label class="field-label">מזהה פאה</label>
+    <div class="input-row">
+      <input type="number" id="wigInput" placeholder="הקלידי מספר פאה..." inputmode="numeric" autocomplete="off" />
+      <button class="btn" onclick="entryMethod = methodFromKeys(); lookup()">בדיקה</button>
+    </div>
+    <button class="btn-scan" onclick="openScanner()">📷 סריקת ברקוד</button>
+    <p class="hint">הקלידי מספר פאה ידנית או סרקי ברקוד</p>
+  </div>
+
+  <div id="result"></div>
+  </div>
+  <div class="footer">wigbox · Extra Inventory Management</div>
+</div>
+
+<div class="scan-overlay hidden" id="scanOverlay">
+  <div class="scan-header">
+    <span>סריקת ברקוד</span>
+    <button class="scan-close" onclick="closeScanner()">✕</button>
+  </div>
+  <div id="qr-reader"></div>
+  <div class="scan-cam" id="scanCamLabel"></div>
+  <button class="scan-switch" id="scanSwitchBtn" style="display:none;" onclick="switchCamera()">🔄 החלפת מצלמה</button>
+  <div class="scan-error" id="scanError"></div>
+  <div class="scan-hint">כווני את המצלמה לברקוד של הפאה</div>
+</div>
+
+<script>
+// Google Sheet "Storage Management"
+const SHEET_ID      = '1cexgD9BIzu-zX51FFQCuyJ-IlY0O7DlKSVjD3gXXSYw';
+const INVENTORY_GID = '210643961';   // tab "Full Inventory"  — A: S/N, B: Status, C: Location (DISPLAY / STORAGE / Not In Store)
+const WASH_GID      = '2057793530';  // tab "סטטוס פאות"      — A: S/N, B: Location (מגירה / חפיפה)
+const TO_DRAWER_GID = '0';           // tab "למגירה"         — A: S/N, B: action, C: drawer to move to, D: wig code, E: drawer group
+const TO_DISPLAY_GID = '1';          // tab "לתצוגה"         — A: S/N, B: action, C: drawer it is in now, D: wig code, E: drawer group
+const BIN_GID       = '759975009';   // tab "Ideal Bin List" — A: drawer (bin) the wig should be in, B: S/N
+const DISPLAY_PLAN_GID = '1672461510'; // tab "Ideal Display List" — A: wall #, B: S/N, C: location now, D: wall section
+const WEBHOOK       = 'https://hook.integrator.boost.space/99xaelrc8ix1v3iu6tg6uw53ndwm7267';
+// Since 2026-12-15 confirmed moves are applied by the Apps Script (LOG_URL), not by the Boost scenario. To go back to
+// Boost: turn the scenario "Webhooks for wigscanner app to update status" on and set this to true.
+const SEND_TO_BOOST = false;
+
+// Scan log: every wig number looked up (typed or scanned) is sent to a small Google Apps Script web app
+// (apps-script/Code.gs), which adds one row to the "Scan Log" tab. Leave empty to switch logging off.
+// TEST COPY: no address = nothing is ever sent or saved (no scans, no moves, no walls). The live app is index.html.
+const LOG_URL = '';
+
+// Scans, moves and walls are put in a queue on the phone first and removed only when the script answered "ok…" or
+// "ignored…", so nothing made without signal, or during a slow moment, is lost. A message that keeps failing is
+// tried again later; after MAX_TRIES it is set aside (FAILED_KEY on the phone) so it does not hold up the rest.
+const QUEUE_KEY = 'wigScanQueueTEST';   // TEST COPY: never touches the live app's queue on the phone
+const FAILED_KEY = 'wigScanFailed';
+const MAX_TRIES = 30;
+let flushingScans = false;
+
+function loadScanQueue() {
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
+}
+function saveScanQueue(q) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-5000))); } catch (e) { /* storage unavailable: still tried below */ }
+}
+async function flushScanQueue() {
+  if (!LOG_URL || flushingScans) return;
+  flushingScans = true;
+  try {
+    let q = loadScanQueue();
+    while (q.length) {
+      const item = q[0];
+      let reply = '';
+      try {
+        // text/plain = a "simple" request, so the browser sends it without a preflight, and can read the reply
+        const res = await fetch(LOG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(item) });
+        reply = res.ok ? await res.text() : '';
+      } catch (e) { break; }          // no connection: keep everything for next time
+      q = loadScanQueue();
+      if (/^(ok|ignored)/.test(reply)) { q.shift(); saveScanQueue(q); continue; }
+      // The script did not finish it (busy, or an error): try again later
+      if (q.length && JSON.stringify(q[0]) === JSON.stringify(item)) {
+        const tries = (item.tries || 0) + 1;
+        q.shift();
+        if (tries >= MAX_TRIES) {
+          try { const f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); f.push(Object.assign({}, item, { tries, last_reply: String(reply).slice(0, 200) })); localStorage.setItem(FAILED_KEY, JSON.stringify(f.slice(-500))); } catch (e) {}
+        } else {
+          q.unshift(Object.assign({}, item, { tries }));
+        }
+        saveScanQueue(q);
+      }
+      break;
+    }
+  } finally { flushingScans = false; }
+}
+// Something still waiting (no signal, or the script was busy): try again every minute
+setInterval(() => { if (loadScanQueue().length) flushScanQueue(); }, 60000);
+// How the number was entered, for the out-of-stock alert: a barcode scanner types the whole number in a fraction of a
+// second, a person does not.
+let entryMethod = 'הוקלד';
+let firstKeyAt = 0;
+function noteKey() { if (!wigInput.value) firstKeyAt = Date.now(); }
+function methodFromKeys() { return (firstKeyAt && Date.now() - firstKeyAt < 400) ? 'סורק ברקוד' : 'הוקלד'; }
+function flagWig(id, status, lastPlace) {
+  if (!LOG_URL || !id) return;
+  const q = loadScanQueue();
+  q.push({ type: 'flag', wig_id: String(id), status: String(status || ''), method: entryMethod, last_place: lastPlace || '', timestamp: new Date().toISOString() });
+  saveScanQueue(q);
+  flushScanQueue();
+}
+function logScan(id) {
+  if (!LOG_URL || !id) return;
+  const q = loadScanQueue();
+  q.push({ wig_id: String(id), timestamp: new Date().toISOString() });
+  saveScanQueue(q);
+  flushScanQueue();
+}
+window.addEventListener('load', flushScanQueue);
+window.addEventListener('online', flushScanQueue);
+
+const SHEETS = [
+  { name: 'Full Inventory', gid: INVENTORY_GID },
+  { name: 'סטטוס פאות',     gid: WASH_GID },
+  { name: 'לתצוגה',         gid: TO_DISPLAY_GID },
+  { name: 'למגירה',         gid: TO_DRAWER_GID },
+  { name: 'Bin List',       gid: BIN_GID },
+  { name: 'Ideal Display List', gid: DISPLAY_PLAN_GID },  // optional: if it cannot be read, cards just show no wall
+  // optional: where wigs were actually put on display (A = S/N, B = wall, C = planned wall). Written by apps-script/Code.gs;
+  // the tab is read by name, and does not exist until the first wall has been recorded.
+  { name: 'Display Record', gid: '', extra: '&sheet=Display%20Record' }
+];
+
+// ---- Which drawers exist -------------------------------------------------------------------------
+// Defined in the "Bin Range" tab of the sheet, so a change to the layout needs no code:
+//   A3:B4  "Starting Letter" / "Ending Letter"      A5:B6  "Starting Number" / "Ending Number"
+//   A7:B40 (optional) rows labelled "Excluded bins" with a comma-separated list of drawers that do not exist
+// A drawer exists when its letter and number are inside the range (every drawer in the range counts, used or
+// not) and it is not excluded. The tab is read block by block because the sheet endpoint guesses one type per
+// column and would blank the letters if they shared a column with the numbers.
+const BIN_RANGE_GID = '1037017030';
+// Until the tab has been read (or if it cannot be read) these are used:
+let binRange = { letters: ['A', 'F'], numbers: [1, 9], excluded: new Set() };
+// While the sheet is being migrated to the new names, names that still appear in the sheet (Bin List, the lists,
+// recorded placements) are accepted too. Set to false once everything uses the new names.
+const ACCEPT_NAMES_FOUND_IN_SHEET = true;
+const knownDrawers = new Set();   // filled from the sheet on every lookup
+
+// The wig number, large, at the top of every card, so it is always clear which wig the card is about
+// (the search box is cleared after a lookup, ready for the next one).
+function wigBanner(id) {
+  return `<div class="wig-banner"><span class="lbl">מספר פאה</span><span class="num">${id}</span></div>`;
+}
+let lastLookupId = '';   // for the "try again" button, now that the box is cleared
+
+// Walls: a typed wall must be one that exists in the display plan (Ideal Display List). If that tab could not be read,
+// any 1-2 digit number is accepted.
+const knownWalls = new Set();
+function normalizeWall(text) { return String(text == null ? '' : text).trim().replace(/^0+(?=\d)/, ''); }
+function isValidWall(text) {
+  const w = normalizeWall(text);
+  return /^\d{1,2}$/.test(w) && (knownWalls.size === 0 || knownWalls.has(w));
+}
+// Records where a wig was put on display (wall = '' clears the record, e.g. when it goes into a drawer).
+// It goes through the same phone queue as the scan log, to the same Apps Script.
+function logMove(move) {
+  if (!LOG_URL || !move || !move.wig_id) return;
+  const q = loadScanQueue();
+  q.push(Object.assign({ type: 'move' }, move));
+  saveScanQueue(q);
+  flushScanQueue();
+}
+// wallOnly: the wall was recorded on its own (not with a move), so the script also adds it to the Move Log
+function logWall(wigId, plannedWall, wall, wallOnly) {
+  if (!LOG_URL || !wigId) return;
+  const q = loadScanQueue();
+  q.push({ type: 'wall', wig: String(wigId), wall: String(wall), planned: String(plannedWall || ''), wall_only: !!wallOnly, timestamp: new Date().toISOString() });
+  saveScanQueue(q);
+  flushScanQueue();
+}
+
+function normalizeDrawer(text) {
+  return (text || '').trim().toUpperCase().replace(/[\s-]/g, '');
+}
+function isValidDrawer(text) {
+  const d = normalizeDrawer(text);
+  if (binRange.excluded.has(d)) return false;
+  const m = /^([A-Z])(\d{1,2})$/.exec(d);
+  if (m && m[1] >= binRange.letters[0] && m[1] <= binRange.letters[1] &&
+      Number(m[2]) >= binRange.numbers[0] && Number(m[2]) <= binRange.numbers[1]) return true;
+  return ACCEPT_NAMES_FOUND_IN_SHEET && knownDrawers.has(d);
+}
+function rememberDrawers(rows, col) {
+  rows.slice(1).forEach(r => { const d = normalizeDrawer(r[col]); if (d && d.length <= 4) knownDrawers.add(d); });
+}
+function drawerRangeText() {
+  return `אות ${binRange.letters[0]} עד ${binRange.letters[1]} ומספר ${binRange.numbers[0]} עד ${binRange.numbers[1]}`;
+}
+// Three examples taken from the range, for the hint under the box (for A–F and 1–9: A3, C5, F9)
+function drawerHint() {
+  const [l1, l2] = binRange.letters, [n1, n2] = binRange.numbers;
+  const mid = String.fromCharCode(Math.floor((l1.charCodeAt(0) + l2.charCodeAt(0)) / 2));
+  const pick = n => Math.min(Math.max(n, n1), n2);
+  return `(לדוגמה: ${l1}${pick(n1 + 2)}, ${mid}${pick(Math.floor((n1 + n2) / 2))}, ${l2}${n2})`;
+}
+// Reads the "Bin Range" tab. If it cannot be read the last good values (or the defaults) stay in use.
+async function loadBinRange() {
+  const get = async range => {
+    try {
+      const res = await fetch(csvUrl(BIN_RANGE_GID, `&headers=0&range=${range}`));
+      return res.ok ? parseCSVAll(await res.text()) : [];
+    } catch (e) { return []; }
+  };
+  const [a, b, c] = await Promise.all([get('A3:B4'), get('A5:B6'), get('A7:B40')]);
+  const next = { letters: [...binRange.letters], numbers: [...binRange.numbers], excluded: new Set() };
+  [...a, ...b, ...c].forEach(r => {
+    const label = (r[0] || '').trim().toLowerCase(), value = (r[1] || '').trim();
+    const letter = value.toUpperCase();
+    if (/starting letter/.test(label) && /^[A-Z]$/.test(letter)) next.letters[0] = letter;
+    else if (/ending letter/.test(label) && /^[A-Z]$/.test(letter)) next.letters[1] = letter;
+    else if (/starting number/.test(label) && /^\d{1,2}$/.test(value)) next.numbers[0] = Number(value);
+    else if (/ending number/.test(label) && /^\d{1,2}$/.test(value)) next.numbers[1] = Number(value);
+    else if (/exclud|לא בשימוש|not in use/.test(label)) value.split(/[,;\s]+/).map(normalizeDrawer).filter(Boolean).forEach(d => next.excluded.add(d));
+  });
+  if (next.letters[0] <= next.letters[1] && next.numbers[0] <= next.numbers[1]) binRange = next;
+}
+
+const wigInput  = document.getElementById('wigInput');
+const resultDiv = document.getElementById('result');
+
+wigInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { entryMethod = methodFromKeys(); lookup(); }
+  else if (/^\d$/.test(e.key)) noteKey();
+});
+wigInput.addEventListener('input',   () => { if (resultDiv.innerHTML) resultDiv.innerHTML = ''; });
+
+// Auto-lookup from URL param
+window.addEventListener('load', () => {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  if (id) {
+    wigInput.value = id.replace(/\D/g, '');
+    entryMethod = 'קישור';
+    lookup();
+  }
+});
+
+function csvUrl(gid, extra) {
+  // gviz/tq is Google's public query endpoint for Sheets — unlike /export?format=csv
+  // (built for the Sheets UI's own download button), this one is served with CORS
+  // headers that allow cross-origin fetch() from another website.
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv${gid ? '&gid=' + gid : ''}${extra || ''}&t=${Date.now()}`;
+}
+
+// Fetches one sheet and reports back either { rows } or { error } — never throws,
+// so one broken tab/permission doesn't take down the whole lookup silently.
+// Where a wig was last put, from its last row in the "Move Log" tab (written by the Apps Script). Asks the sheet for
+// this wig's rows only. Same rules as placeOfLogRow_ in apps-script/Code.gs. '' if none or if the tab cannot be read.
+async function lastPlaceFromMoveLog(id) {
+  if (!/^\d{1,8}$/.test(String(id))) return '';
+  try {
+    const q = encodeURIComponent(`select * where A = ${id}`);
+    const res = await fetch(csvUrl('', `&sheet=Move%20Log&tq=${q}`));
+    if (!res.ok) return '';
+    const rows = parseCSVAll(await res.text());
+    const head = rows[0] || [];
+    if (String(head[0] || '').trim() !== 'S/N' || String(head[3] || '').trim() !== 'Action') return '';   // not the Move Log
+    for (let i = rows.length - 1; i >= 1; i--) {
+      const r = rows[i], action = (r[3] || '').trim(), drawer = (r[5] || '').trim(), route = (r[6] || '').trim(), wall = (r[10] || '').trim();
+      if (action === 'קיר בלבד') { if (wall) return `קיר ${wall}`; continue; }
+      if (route === '2' || route === '5') return drawer ? `אחסון ${drawer}` : 'אחסון';
+      if (route === '1' || route === '3' || route === '4') return wall ? `תצוגה, קיר ${wall}` : 'תצוגה';
+    }
+  } catch (e) { /* no connection: just no note */ }
+  return '';
+}
+
+async function fetchCSV(name, gid, extra) {
+  const url = csvUrl(gid, extra);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      return { name, gid, error: `HTTP ${res.status}`, url };
+    }
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html') || /accounts\.google\.com/i.test(trimmed.slice(0, 500))) {
+      return { name, gid, error: 'התקבל דף התחברות של גוגל במקום CSV — הגיליון כנראה לא משותף כ"כל מי שיש לו את הקישור"', url };
+    }
+    return { name, gid, rows: parseCSVAll(text) };
+  } catch (e) {
+    return { name, gid, error: e.message || 'הבקשה נכשלה (ייתכן חסימת רשת/CORS)', url };
+  }
+}
+
+function parseCSVAll(text) {
+  const rows = [];
+  const lines = text.trim().split('\n');
+  for (const line of lines) {
+    rows.push(parseCSVRow(line));
+  }
+  return rows;
+}
+
+function parseCSVRow(row) {
+  const result = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (c === '"') { inQ = !inQ; }
+    else if (c === ',' && !inQ) { result.push(cur.trim()); cur = ''; }
+    else { cur += c; }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function getMasterStatus(masterStatus) {
+  // Compared in lower case: the sheet has both "Fix-Return" and "Fix-return"
+  const s = (masterStatus || '').trim().toLowerCase();
+  const soldStatuses    = ['sold', 'personal use', 'barter'];
+  const returnStatuses  = ['returned', 'missing', 'damaged'];
+  const inStockStatuses = ['in stock', 'consignment'];
+
+  if (inStockStatuses.includes(s)) return { type: 'instock', label: '' };
+  if (soldStatuses.includes(s))    return { type: 'sold',    label: 'נמכרה / יצאה מהמלאי' };
+  if (returnStatuses.includes(s))  return { type: 'sold',    label: 'הוחזרה לספק / חסרה' };
+  if (s === 'inventory reserved')  return { type: 'order',   label: 'הזמנת לקוחה - בחנות' };
+  if (s === 'ordered')             return { type: 'order',   label: 'הוזמנה - בדרך' };
+  if (s === 'order reserved')      return { type: 'order',   label: 'הזמנת לקוחה - בדרך' };
+  if (s === 'wish list' || s === 'fix-return') return { type: 'order', label: 'בהזמנה' };
+  // Anything else ("Other", "Cancelled", "Never Made", empty, a new status nobody mapped yet)
+  // is NOT in stock — it is treated as left inventory.
+  return { type: 'sold', label: 'יצאה מהמלאי' };
+}
+
+async function lookup(idArg) {
+  clearTimeout(resetTimer);   // don't let the previous "sent" card wipe this lookup
+  if (!idArg) fromTaskList = false;   // typed or scanned: a normal scan, not from the task list
+  const id = String(idArg || wigInput.value).trim();
+  if (!id) { wigInput.focus(); return; }
+  lastLookupId = id;
+  wigInput.value = '';   // empty box = ready for the next wig; the number stays on the card
+  logScan(id);   // every number that is looked up gets a line in the Scan Log, found or not
+  window.history.replaceState({}, document.title, window.location.pathname);
+
+  resultDiv.innerHTML = `<div class="loading-card">${wigBanner(id)}<div class="spinner"></div>טוענת נתונים...</div>`;
+
+  const [[inventoryRes, washRes, toDisplayRes, toDrawerRes, binRes, displayPlanRes, displayRecordRes]] = await Promise.all([
+    Promise.all(SHEETS.map(s => fetchCSV(s.name, s.gid, s.extra))),
+    loadBinRange()          // which drawers exist (the "Bin Range" tab); never stops a lookup
+  ]);
+
+  const failed = [inventoryRes, washRes, toDisplayRes, toDrawerRes, binRes].filter(r => r.error);
+  if (failed.length) {
+    showLoadError(failed);
+    return;
+  }
+
+  const inventoryRows  = inventoryRes.rows;
+  const washRows       = washRes.rows;
+  const toDisplayRows  = toDisplayRes.rows;
+  const toDrawerRows   = toDrawerRes.rows;
+  const binRows        = binRes.rows;
+  const displayPlanRows = displayPlanRes.error ? [] : displayPlanRes.rows;   // where each wig should be on display
+  // Where it was actually put. Until the tab exists, the sheet answers a missing tab name with its FIRST tab instead,
+  // so only use it when its header row really is "S/N, Wall".
+  const recHead = (!displayRecordRes.error && displayRecordRes.rows[0]) || [];
+  const displayRecordRows = (String(recHead[0] || '').trim() === 'S/N' && String(recHead[1] || '').trim() === 'Wall') ? displayRecordRes.rows : [];
+
+  // Which walls exist right now (for the typed wall)
+  knownWalls.clear();
+  displayPlanRows.slice(1).forEach(r => { const w = normalizeWall(r[0]); if (/^\d{1,2}$/.test(w)) knownWalls.add(w); });
+
+  // Which drawer names exist right now (see isValidDrawer)
+  knownDrawers.clear();
+  rememberDrawers(binRows, 0);        // Bin List: drawer
+  rememberDrawers(toDrawerRows, 2);   // למגירה: drawer to move to
+  rememberDrawers(toDisplayRows, 2);  // לתצוגה: drawer it is in now
+  rememberDrawers(washRows, 2);       // סטטוס פאות: drawer it was placed in
+
+  try {
+    // 1. Full Inventory (col A = S/N, col B = status, col C = location)
+    const masterMatch = inventoryRows.slice(1).find(r => r[0] && r[0].trim() === id);
+    if (!masterMatch) {
+      resultDiv.innerHTML = `
+        <div class="result-card c-error">
+          ${wigBanner(id)}
+          <span class="status-badge">לא נמצאה</span>
+          <div class="result-action">פאה לא נמצאת במערכת</div>
+          <button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>
+        </div>`;
+      return;
+    }
+    const masterStatus = masterMatch[1];
+    const { type: masterType, label: masterLabel } = getMasterStatus(masterStatus);
+
+    // 2. סטטוס פאות (col A = S/N, col B = מגירה / חפיפה, col C = drawer it was actually placed in)
+    const washMatch = washRows.slice(1).find(r => r[0] && r[0].trim() === id);
+    const inWash = !!washMatch && (washMatch[1] || '').trim() === 'חפיפה';
+
+    // Bin List (col A = drawer, col B = S/N): the drawer this wig SHOULD be in
+    const binMatch = binRows.slice(1).find(r => r[1] && r[1].trim() === id);
+    const shouldBeIn = binMatch ? (binMatch[0] || '').trim() : '';
+
+    // The drawer it was actually placed in (written by Boost into col C of סטטוס פאות; only known for
+    // wigs placed with this app). Shown only on "in storage" cards, next to where it should be.
+    let drawerRows = [];
+    let placedDrawer = '';   // where Boost recorded it (col C of סטטוס פאות), if anywhere
+    if (shouldBeIn) drawerRows.push(['אמורה להיות באחסון', shouldBeIn]);
+
+    // Ideal Display List (A = wall #, B = S/N, D = wall section): where this wig SHOULD be on display
+    const wallMatch = displayPlanRows.slice(1).find(r => r[1] && r[1].trim() === id);
+    const plannedWall = wallMatch ? (wallMatch[0] || '').trim() : '';
+    const wallSection = wallMatch ? (wallMatch[3] || '').trim() : '';
+    const wallText = plannedWall ? `קיר ${plannedWall}${wallSection ? ' — ' + wallSection : ''}` : '';
+    if (wallText) drawerRows.push(['אמורה להיות בתצוגה', wallText]);
+    // Display Record (A = S/N, B = wall it was put on, C = planned wall)
+    const recMatch = displayRecordRows.slice(1).find(r => r[0] && r[0].trim() === id);
+    const recordedWall = recMatch ? normalizeWall(recMatch[1]) : '';
+    if (washMatch && (washMatch[1] || '').trim() === 'מגירה') {
+      const placedD = (washMatch[2] || '').trim();
+      placedDrawer = placedD;
+      if (placedD) {
+        const differs = shouldBeIn && placedD !== shouldBeIn;
+        drawerRows.push(['נמצאת באחסון', differs ? `${placedD} ⚠ לא במקום האחסון המתוכנן` : placedD]);
+      }
+    }
+
+    if (masterType !== 'instock') {
+      // Not in stock — if it is also marked חפיפה, offer to clear the wash status
+      showResult(id, masterType, masterLabel, '', '', null, null, inWash);
+      // Where it was last recorded, small, for whoever checks it
+      let lastPlace = '';
+      if (washMatch && (washMatch[1] || '').trim() === 'חפיפה') lastPlace = 'חפיפה';
+      else if (placedDrawer) lastPlace = `אחסון ${placedDrawer}`;
+      else if (recordedWall) lastPlace = `קיר ${recordedWall}`;
+      const card = resultDiv.querySelector('.result-card');
+      const addNote = place => {
+        if (!card || !place) return;
+        const note = document.createElement('div');
+        note.className = 'last-place';
+        note.textContent = `מקום אחרון שנרשם: ${place}`;
+        card.appendChild(note);
+      };
+      addNote(lastPlace);
+      // Nothing in the sheet any more (a sold wig loses its rows): look in the Move Log, for this wig only
+      if (!lastPlace) lastPlaceFromMoveLog(id).then(p => { if (lastLookupId === id) addNote(p); });
+      // Scanned in the store while Master says it is not in the store (Inventory Reserved IS in the store): the
+      // script adds it to the "לבדיקה" tab (once per wig per day). Not when the wig was opened from a link: that is
+      // someone checking a wig that is already on the list, not a wig found in the store.
+      if ((masterStatus || '').trim().toLowerCase() !== 'inventory reserved' && entryMethod !== 'קישור')
+        flagWig(id, (masterStatus || '').trim() || '(ריק)', lastPlace);
+      return;
+    }
+
+    // 3. Current location: wash wins, otherwise Full Inventory (col C: STORAGE / DISPLAY)
+    const inventoryLoc = (masterMatch[2] || '').trim().toUpperCase();
+    let currentLocation = 'בתצוגה'; // default
+    let locType = 'none';
+
+    if (inWash) { currentLocation = 'בחפיפה'; locType = 'wash'; }
+    else if (inventoryLoc === 'STORAGE') { currentLocation = 'באחסון'; locType = 'storage'; }
+
+    // On display: where it was actually put, next to where it should be
+    if (locType === 'none' && recordedWall !== '') {
+      const wallDiffers = plannedWall !== '' && recordedWall !== plannedWall;
+      drawerRows.push(['מקום בפועל', wallDiffers ? `קיר ${recordedWall} ⚠ לא בקיר המתוכנן` : `קיר ${recordedWall}`]);
+    }
+
+    // 4. The two action lists: "לתצוגה" = move to display, "למגירה" = move to a drawer
+    // (col A = S/N, col B = action, col C = drawer, col D = wig code, col E = drawer group)
+    const displayMatch = toDisplayRows.slice(1).find(r => r[0] && r[0].trim() === id);
+    const drawerMatch  = toDrawerRows.slice(1).find(r => r[0] && r[0].trim() === id);
+
+    // The two lists are formulas that lag behind: a wig that was just moved can stay listed for a few minutes.
+    // If סטטוס פאות already says where it is, trust that and say the list is behind, instead of asking for the same move again.
+    const listLagDisplay = !!displayMatch && locType === 'none';    // already on display
+    const listLagDrawer  = !!drawerMatch && locType === 'storage';  // already in a drawer
+    if (listLagDisplay) drawerRows.unshift(['שימי לב', 'הפאה כבר בתצוגה — הרשימה "להעביר לתצוגה" עדיין לא התעדכנה']);
+    if (listLagDrawer)  drawerRows.unshift(['שימי לב', 'הפאה כבר באחסון — הרשימה "להעביר לאחסון" עדיין לא התעדכנה']);
+
+    if (displayMatch && !listLagDisplay) {
+      const desc = (displayMatch[3] || '').trim();
+      // Which drawer is it in now? The list says; otherwise where Boost recorded it; otherwise where it should be.
+      const listDrawer = (displayMatch[2] || '').trim();
+      const nowDrawer = [listDrawer, placedDrawer, shouldBeIn].map(normalizeDrawer).find(isValidDrawer) || '';
+      const toDisplayRowsInfo = [];
+      if (!nowDrawer) toDisplayRowsInfo.push(['נמצאת עכשיו באחסון', 'לא ידועה']);
+      if (wallText) toDisplayRowsInfo.push(['מקום בתצוגה', wallText]);
+      showResult(id, 'action', 'העברה לתצוגה', currentLocation, desc, 'פאה בתצוגה', nowDrawer, false, currentLocation, 'נמצאת עכשיו באחסון', '',
+        toDisplayRowsInfo, plannedWall ? `להעביר לתצוגה — קיר ${plannedWall}` : 'להעביר לתצוגה', wallText, undefined, null, plannedWall);
+    } else if (drawerMatch && !listLagDrawer) {
+      const desc = (drawerMatch[3] || '').trim();
+      const loc  = (drawerMatch[2] || '').trim() || shouldBeIn;
+      // The Boost scenario routes on the exact words of `action` + `current_location`:
+      //   on display -> 'להעביר לאחסון' (route "add row"), in wash -> 'העברה לאחסון' (route "update row").
+      // Do not reword these without changing the filters in Boost.
+      const driverAction = currentLocation === 'בחפיפה' ? 'העברה לאחסון' : 'להעביר לאחסון';
+      // The card title says where to put it ("להעביר לאחסון A1") so it can't be read as "it is in A1".
+      // `driverAction` is what is sent to Boost and must stay exactly as it is.
+      showResult(id, 'action', driverAction, currentLocation, desc, 'פאה במגירה', loc, false, currentLocation, 'אחסון מתוכנן', loc, null, loc ? `להעביר לאחסון ${loc}` : 'להעביר לאחסון');
+    } else {
+      // No action needed — show current location
+      const noActionText = locType === 'wash' ? 'בחפיפה' : 'אין שינוי נדרש';
+      // Out of wash: say where it goes, from the plan: a drawer in Ideal Bin List, else a wall in Ideal Display List, else no plan.
+      let washTitle, washMode;
+      if (locType === 'wash') {
+        if (shouldBeIn)    { washTitle = `אחרי החפיפה: להעביר לאחסון ${shouldBeIn}`;        washMode = 'drawer'; }
+        else if (wallText) { washTitle = `אחרי החפיפה: להעביר לתצוגה — קיר ${plannedWall}`; washMode = 'display'; }
+        else {
+          washTitle = 'אחרי החפיפה: אין מקום מתוכנן'; washMode = 'unplanned';
+          drawerRows.push(['לאן?', 'לא נמצא מקום מתוכנן בטבלאות — בחרי תצוגה או אחסון']);
+        }
+      }
+      // A wig that is on no move list is in its right place. Say where that is, big, so that after a customer has tried
+      // it on the staff can see where to put it back: a drawer (where it was placed, else the planned drawer) when it is
+      // in storage, a wall (and its section) when it is on display.
+      let homeInfo = null, cardRows = drawerRows;
+      if (locType === 'storage') {
+        const d = placedDrawer || shouldBeIn;
+        homeInfo = d ? { value: `אחסון ${d}`, sub: '' } : { value: 'אחסון', sub: 'מקום האחסון לא ידוע' };
+      } else if (locType === 'none') {
+        // Always the planned wall (Nadine's rule). If it was recorded on another wall, a row below says so, and the
+        // buttons let staff record that it went back to the planned wall, or to another wall.
+        homeInfo = plannedWall !== '' ? { value: `קיר ${plannedWall}`, sub: wallSection } : { value: 'תצוגה', sub: 'הקיר לא ידוע' };
+        homeInfo.recordedWall = recordedWall;
+      }
+      if (homeInfo) {
+        // The box says it, so do not also show rows that point somewhere else (wall vs drawer) or just repeat it.
+        // A drawer row stays only when it adds something: the planned drawer differs from where it was placed.
+        cardRows = drawerRows.filter(([label, value]) => {
+          if (label === 'אמורה להיות בתצוגה') return false;
+          if (label === 'מקום בפועל') return /⚠/.test(value) || plannedWall === '';
+          if (label === 'אמורה להיות באחסון') return locType === 'storage' && placedDrawer !== '' && placedDrawer !== shouldBeIn;
+          if (label === 'נמצאת באחסון') return /⚠/.test(value);
+          return true;
+        });
+      }
+      showResult(id, locType === 'wash' ? 'wash' : locType === 'storage' ? 'storage' : 'none', noActionText, currentLocation, '', null, null, false, '', '', shouldBeIn, cardRows, washTitle, wallText, washMode, homeInfo, plannedWall);
+    }
+
+  } catch(e) {
+    resultDiv.innerHTML = `
+      <div class="result-card c-error">
+        <span class="status-badge">שגיאה</span>
+        <div class="result-action">שגיאה בעיבוד הנתונים</div>
+        <div class="err-detail">${(e.message || e).toString()}</div>
+      </div>`;
+  }
+}
+
+function showLoadError(failed) {
+  const items = failed.map(f => `
+    <div class="err-detail">
+      <strong>${f.name}</strong>: ${f.error}<br>
+      <a href="${f.url}" target="_blank" rel="noopener">בדיקת הקישור ישירות ←</a>
+    </div>`).join('');
+  resultDiv.innerHTML = `
+    <div class="result-card c-error">
+      ${lastLookupId ? wigBanner(lastLookupId) : ''}
+      <span class="status-badge">שגיאה</span>
+      <div class="result-action">לא ניתן לטעון נתונים</div>
+      <div class="detail-row"><span class="dk">בדקי הרשאות שיתוף בגיליון (Anyone with the link)</span><span class="dv"></span></div>
+      ${items}
+      <button class="btn-skip" onclick="lookup(lastLookupId)" style="margin-top:14px;">↻ נסי שוב</button>
+    </div>`;
+}
+
+// plannedDrawer: only for "move to a drawer" cards — the drawer the list asked for.
+// drawerRows: only for "no change" cards — [label, value] pairs: the drawer it should be in, and where it was placed.
+// displayTitle: the heading shown on the card. `mainText` is also what is sent to Boost as `action`, so it cannot be reworded.
+// wallText: where it should be on display ("קיר 7 — section"), shown in the confirmation after a move to display.
+// washMode: 'drawer' | 'display' | 'unplanned' — what the plan says for a wig coming out of wash.
+function showResult(id, type, mainText, currentLocation, desc, zohoVal, helperLoc, soldAndWash, webhookCurrentLoc, locLabel, plannedDrawer, drawerRows, displayTitle, wallText, washMode, homeInfo, plannedWall) {
+  locLabel = locLabel || 'אחסון';
+  webhookCurrentLoc = webhookCurrentLoc || currentLocation || '';
+  const cls = `c-${type}`;
+  const badges = {
+    none: 'תקין · אין שינוי',
+    action: 'נדרשת פעולה',
+    sold: 'יצאה מהמלאי',
+    order: 'בהזמנה',
+    wash: 'בחפיפה',
+    storage: 'באחסון · אין שינוי'
+  };
+  const badge = badges[type] || '';
+  const isDisplay = zohoVal === 'פאה בתצוגה';
+  const confirmCls = isDisplay ? 'display' : '';
+  // The call for "it is now on display": same words for Boost as always, plus the wall to show in the confirmation
+  const dispCall = btn => `confirmAction('${id}','פאה בתצוגה','העברה לתצוגה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}','','','${btn || ''}','${encodeURIComponent(wallText || '')}','${encodeURIComponent(plannedWall || '')}','${encodeURIComponent(plannedWall || '')}')`;
+  const wallOption = (linkText) => `
+      <button class="btn-move-subtle" id="otherWallLink" onclick="showOtherWall()">${linkText}</button>
+      ${wallPickerHtml(id, desc, webhookCurrentLoc, plannedWall)}`;
+
+  let html = `
+    <div class="result-card ${cls}">
+      ${wigBanner(id)}
+      <span class="status-badge">${badge}</span>
+      <div class="result-action">${displayTitle || mainText}</div>`;
+
+  if (homeInfo) {
+    html += `<div class="home-box"><span class="lbl">להחזיר למקום</span><span class="val">${homeInfo.value}</span>${homeInfo.sub ? `<span class="sub">${homeInfo.sub}</span>` : ''}</div>`;
+  }
+
+  if (currentLocation) {
+    html += `<div class="detail-row"><span class="dk">מיקום נוכחי</span><span class="dv">${currentLocation}</span></div>`;
+  }
+  if (desc) {
+    html += `<div class="detail-row"><span class="dk">מאפיינים</span><span class="dv">${desc}</span></div>`;
+  }
+  if (helperLoc) {
+    html += `<div class="detail-row"><span class="dk">${locLabel}</span><span class="dv">${helperLoc}</span></div>`;
+  }
+  (drawerRows || []).forEach(([label, value]) => {
+    html += `<div class="detail-row"><span class="dk">${label}</span><span class="dv">${value}</span></div>`;
+  });
+
+  if (soldAndWash) {
+    // Override badge to show both statuses
+    html = html.replace(`<span class="status-badge">${badge}</span>`, `<span class="status-badge">${badge} · בחפיפה</span>`);
+    html += `<div class="detail-row"><span class="dk">מיקום נוכחי</span><span class="dv">בחפיפה</span></div>`;
+    html += `
+      <button class="btn-confirm display" id="confirmBtn" onclick="confirmAction('${id}','פאה בתצוגה','מחיקת סטטוס חפיפה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}')">מחקי סטטוס חפיפה</button>
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+  } else if (type === 'wash') {
+    // Coming out of wash. The title already says what is expected:
+    //   it has a drawer in Bin List -> that drawer (one tap, or type the drawer it really went to)
+    //   it has none               -> display (or type a drawer if it goes into one instead)
+    // 'העברה לתצוגה' / 'העברה לאחסון' with current_location 'בחפיפה' are the words Boost routes on — do not reword.
+    const enc = encodeURIComponent;
+    if (plannedDrawer) {
+      const toDrawerArgs = `'${id}','פאה במגירה','העברה לאחסון','${enc(desc)}','','${webhookCurrentLoc}','${enc(plannedDrawer)}'`;
+      html += `
+      <button class="btn-confirm" id="confirmBtn" onclick="confirmAction(${toDrawerArgs},'${enc(plannedDrawer)}')">✓ הנחתי באחסון ${plannedDrawer}</button>
+      <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">הונחה באחסון אחר</button>
+      ${drawerPickerHtml(toDrawerArgs, plannedDrawer)}
+      <button class="btn-move-subtle" id="confirmBtn2" onclick="${dispCall('confirmBtn2')}">היא הולכת לתצוגה במקום</button>
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+    } else {
+      html += `
+      <button class="btn-confirm display" id="confirmBtn" onclick="${dispCall('confirmBtn')}">${plannedWall ? '✓ הנחתי בקיר ' + plannedWall : '✓ העברתי לתצוגה'}</button>${wallOption(plannedWall ? 'הונחה בקיר אחר' : 'הונחה בקיר — הקלידי איזה')}
+      <button class="${washMode === 'unplanned' ? 'btn-confirm' : 'btn-move-subtle'}" id="otherDrawerLink"${washMode === 'unplanned' ? ' style="margin-top:8px;"' : ''} onclick="showOtherDrawer()">${washMode === 'unplanned' ? '✓ הנחתי באחסון — הקלידי איפה' : 'היא הולכת לאחסון — הקלידי איזה'}</button>
+      ${drawerPickerHtml(`'${id}','פאה במגירה','העברה לאחסון','${enc(desc)}','','${webhookCurrentLoc}',''`, '', 'באיזה אחסון הונחה הפאה? ' + drawerHint())}
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+    }
+  } else if (type === 'storage') {
+    // In a drawer already: leave it, correct which drawer it is in, or move it to display.
+    // Correcting sends action 'עדכון מגירה' — the Boost scenario has a filter for exactly this word (route "update row").
+    const fixArgs = `'${id}','פאה במגירה','עדכון מגירה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}','${encodeURIComponent(plannedDrawer || '')}'`;
+    html += `
+      <button class="btn-stay" onclick="reset()">✓ השאירי כמו שזה</button>
+      <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">הפאה באחסון אחר — עדכני אחסון</button>
+      ${drawerPickerHtml(fixArgs, '', 'באיזה אחסון הפאה נמצאת עכשיו? ' + drawerHint(), '✓ עדכני את האחסון')}
+      <button class="btn-move-subtle" id="confirmBtn" onclick="${dispCall('confirmBtn')}">העברי לתצוגה</button>`;
+  } else if (type === 'none') {
+    // On display, in its right place. If it was recorded on another wall, putting it back on the planned wall must be
+    // recorded too; otherwise "leave it" writes nothing. Another wall is always typed and recorded (Apps Script only:
+    // it stays on display, so nothing changes for Boost).
+    const recWall = (homeInfo && homeInfo.recordedWall) || '';
+    const backToPlan = plannedWall !== '' && recWall !== '' && recWall !== plannedWall;
+    html += backToPlan
+      ? `<button class="btn-stay" id="confirmBtn" onclick="recordWallOnly('${id}','${plannedWall}','${plannedWall}')">✓ החזרתי לקיר ${plannedWall}</button>`
+      : `<button class="btn-stay" onclick="reset()">✓ השאירי כמו שזה</button>`;
+    html += `
+      <button class="btn-move-subtle" id="otherWallLink" onclick="showOtherWall()">${plannedWall ? 'הוחזרה לקיר אחר' : 'נמצאת בקיר — הקלידי איזה'}</button>
+      ${wallPickerHtml(id, desc, webhookCurrentLoc, plannedWall, true, backToPlan ? 'החזרתי לקיר ' + plannedWall : 'השאירי כמו שזה')}`;
+    html += `
+      <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">העברי לאחסון</button>
+      ${drawerPickerHtml(`'${id}','פאה במגירה','להעביר לאחסון','${encodeURIComponent(desc)}','','${webhookCurrentLoc}',''`, '')}`;
+  } else if (zohoVal && plannedDrawer) {
+    // Move to a drawer: one tap if it went where the list said, otherwise pick the drawer it really went to
+    const common = `'${id}','${zohoVal}','${mainText}','${encodeURIComponent(desc)}','${encodeURIComponent(helperLoc || '')}','${webhookCurrentLoc}','${encodeURIComponent(plannedDrawer)}'`;
+    html += `
+      <button class="btn-confirm" id="confirmBtn" onclick="confirmAction(${common},'${encodeURIComponent(plannedDrawer)}')">✓ הנחתי באחסון ${plannedDrawer}</button>
+      <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">הונחה באחסון אחר</button>
+      ${drawerPickerHtml(common, plannedDrawer)}
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+  } else if (zohoVal === 'פאה במגירה') {
+    // Move to a drawer, but the list has no drawer for it: the bin must be typed (never save מגירה with no bin).
+    // The box is open from the start and the button stays off until a real bin is typed. `mainText` goes to Boost unchanged.
+    const common = `'${id}','${zohoVal}','${mainText}','${encodeURIComponent(desc)}','${encodeURIComponent(helperLoc || '')}','${webhookCurrentLoc}',''`;
+    html += `
+      ${drawerPickerHtml(common, '', 'באיזה אחסון הונחה הפאה? ' + drawerHint(), '✓ הנחתי באחסון שהוקלד', true)}
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+  } else if (zohoVal) {
+    // A wig that is in a drawer and should go to display can also be "somewhere else": another drawer.
+    // That is a drawer correction ('עדכון מגירה', current_location 'באחסון'), which Boost already handles.
+    const otherDrawer = (isDisplay && currentLocation === 'באחסון') ? `
+      <button class="btn-move-subtle" id="otherDrawerLink" onclick="showOtherDrawer()">היא הולכת לאחסון אחר — הקלידי איזה</button>
+      ${drawerPickerHtml(`'${id}','פאה במגירה','עדכון מגירה','${encodeURIComponent(desc)}','','${webhookCurrentLoc}',''`, '', 'באיזה אחסון הפאה נמצאת עכשיו? ' + drawerHint(), '✓ עדכני את האחסון')}` : '';
+    html += `
+      <button class="btn-confirm ${confirmCls}" id="confirmBtn" onclick="confirmAction('${id}','${zohoVal}','${mainText}','${encodeURIComponent(desc)}','${encodeURIComponent(helperLoc || '')}','${webhookCurrentLoc}','','','','${isDisplay ? encodeURIComponent(wallText || '') : ''}','${isDisplay ? encodeURIComponent(plannedWall || '') : ''}','${isDisplay ? encodeURIComponent(plannedWall || '') : ''}')">${isDisplay && plannedWall ? '✓ הנחתי בקיר ' + plannedWall : '✓ אישור — ביצעתי את הפעולה'}</button>${isDisplay ? wallOption(plannedWall ? 'הונחה בקיר אחר' : 'הונחה בקיר — הקלידי איזה') : ''}${otherDrawer}
+      <button class="btn-skip" onclick="reset()">השאירי כמו שזה</button>`;
+  } else {
+    html += `<button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>`;
+  }
+
+  html += `</div>`;
+  resultDiv.innerHTML = html;
+}
+
+// The hidden "which drawer?" dropdown + confirm button (shown by showOtherDrawer).
+// `common` = the first seven arguments of confirmAction, `exclude` = a drawer to leave out of the list.
+// `open` = show the box straight away (used when typing a bin is the only way to confirm).
+function drawerPickerHtml(common, exclude, question, buttonText, open) {
+  return `
+      <div id="otherDrawerBox" class="drawer-pick" style="display:${open ? 'block' : 'none'};">
+        <label class="field-label" for="drawerSelect">${question || 'באיזה אחסון הונחה הפאה? ' + drawerHint()}</label>
+        <input id="drawerSelect" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               oninput="checkDrawerInput('${exclude || ''}')" />
+        <div id="drawerError" class="drawer-error"></div>
+        <button class="btn-confirm" id="confirmOtherBtn" disabled onclick="confirmOtherDrawer(${common})">${buttonText || '✓ הנחתי באחסון שהוקלד'}</button>
+      </div>`;
+}
+
+function showOtherDrawer() {
+  document.getElementById('otherDrawerLink').style.display = 'none';
+  document.getElementById('otherDrawerBox').style.display = 'block';
+  document.getElementById('drawerSelect').focus();
+}
+
+// Enables the confirm button only for a real drawer code (fits A–F + 1–9, or is a name that exists in the sheet right now)
+function checkDrawerInput(planned) {
+  const box = document.getElementById('drawerSelect');
+  const err = document.getElementById('drawerError');
+  const btn = document.getElementById('confirmOtherBtn');
+  const value = normalizeDrawer(box.value);
+  let message = '';
+  if (value.length >= 2 && !isValidDrawer(value)) message = 'מקום אחסון לא קיים — ' + drawerRangeText();
+  else if (planned && value === planned) message = 'זה האחסון המתוכנן — לחצי על "הנחתי באחסון ' + planned + '"';
+  err.textContent = message;
+  btn.disabled = !(isValidDrawer(value) && value !== planned);
+}
+
+// Same as confirmAction, but the drawer comes from the typed box instead of the list
+function confirmOtherDrawer(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc) {
+  const chosen = normalizeDrawer(document.getElementById('drawerSelect').value);
+  if (!isValidDrawer(chosen)) return;
+  confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc, encodeURIComponent(chosen), 'confirmOtherBtn');
+}
+
+// The hidden "which wall?" box + confirm button (shown by showOtherWall). The ids are different from the drawer box,
+// because a card can have both.
+// recordOnly: the wig is already on display and only its wall is recorded (no Boost message).
+// planButton: the label of the button to use for the planned wall (named in the message if it is typed).
+function wallPickerHtml(id, desc, currentLoc, plannedWall, recordOnly, planButton) {
+  const go = recordOnly
+    ? `recordWallOnly('${id}','${plannedWall || ''}','')`
+    : `confirmOtherWall('${id}','${encodeURIComponent(desc)}','${currentLoc}','${encodeURIComponent(plannedWall || '')}')`;
+  return `
+      <div id="otherWallBox" class="drawer-pick" style="display:none;">
+        <label class="field-label" for="wallInput">${recordOnly ? 'על איזה קיר הפאה עכשיו?' : 'על איזה קיר הונחה הפאה?'} (מספר הקיר)</label>
+        <input id="wallInput" type="text" inputmode="numeric" maxlength="2" autocomplete="off" spellcheck="false"
+               oninput="checkWallInput('${plannedWall || ''}','${planButton || ''}')" />
+        <div id="wallError" class="drawer-error"></div>
+        <button class="btn-confirm display" id="confirmWallBtn" disabled onclick="${go}">${recordOnly ? '✓ הפאה בקיר שהוקלד' : '✓ הנחתי בקיר שהוקלד'}</button>
+      </div>`;
+}
+// Record only where a displayed wig is (wall given, or typed in the wall box). Queued like the scan log, so no signal is fine.
+function recordWallOnly(wigId, plannedWall, wall) {
+  if (wall === '') {
+    wall = normalizeWall(document.getElementById('wallInput').value);
+    if (!isValidWall(wall)) return;
+  }
+  logWall(wigId, plannedWall, wall, true);
+  const offPlan = plannedWall !== '' && wall !== plannedWall;
+  resultDiv.innerHTML = `
+      <div class="result-card c-success" style="text-align:center;">
+        ${wigBanner(wigId)}
+        <span class="status-badge">נרשם</span>
+        <div class="result-action" style="font-size:26px;">✓ הפאה בקיר ${wall}</div>
+        ${offPlan ? `<div class="detail-row"><span class="dk">קיר מתוכנן</span><span class="dv">קיר ${plannedWall}</span></div>` : ''}
+        <button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>
+      </div>`;
+  clearTimeout(resetTimer);
+  resetTimer = setTimeout(reset, 5000);
+}
+
+function showOtherWall() {
+  document.getElementById('otherWallLink').style.display = 'none';
+  document.getElementById('otherWallBox').style.display = 'block';
+  document.getElementById('wallInput').focus();
+}
+function checkWallInput(planned, planButton) {
+  const w = normalizeWall(document.getElementById('wallInput').value);
+  const err = document.getElementById('wallError');
+  let message = '';
+  if (w !== '' && !isValidWall(w)) message = knownWalls.size ? 'קיר לא קיים — קירות: ' + [...knownWalls].sort((a, b) => a - b).join(', ') : 'קיר לא קיים';
+  else if (planned !== '' && w === planned) message = 'זה הקיר המתוכנן — לחצי על "' + (planButton || 'הנחתי בקיר ' + planned) + '"';
+  err.textContent = message;
+  document.getElementById('confirmWallBtn').disabled = !(isValidWall(w) && w !== planned);
+}
+function confirmOtherWall(wigId, descEnc, currentLoc, plannedWallEnc) {
+  const w = normalizeWall(document.getElementById('wallInput').value);
+  if (!isValidWall(w)) return;
+  confirmAction(wigId, 'פאה בתצוגה', 'העברה לתצוגה', descEnc, '', currentLoc, '', '', 'confirmWallBtn', '', plannedWallEnc, encodeURIComponent(w));
+}
+
+let resetTimer = null;   // auto-clears the "sent" card; cancelled as soon as a new wig is looked up
+
+// plannedEnc / actualEnc: only for "move to a drawer" — the drawer the list asked for and the drawer it was really put in.
+// placeEnc: only for moves to display — the wall (and section) it belongs on, shown in the confirmation.
+// plannedWallEnc / actualWallEnc: only for moves to display — the wall the plan says and the wall it was really put on.
+async function confirmAction(wigId, zohoValue, action, descEnc, locEnc, currentLoc, plannedEnc, actualEnc, btnId, placeEnc, plannedWallEnc, actualWallEnc) {
+  const btn  = document.getElementById(btnId || 'confirmBtn');
+  const desc = decodeURIComponent(descEnc);
+  const loc  = decodeURIComponent(locEnc);
+  const plannedDrawer = plannedEnc ? decodeURIComponent(plannedEnc) : '';
+  const actualDrawer  = actualEnc ? decodeURIComponent(actualEnc) : '';
+  const placeText     = placeEnc ? decodeURIComponent(placeEnc) : '';
+  const plannedWall   = plannedWallEnc ? decodeURIComponent(plannedWallEnc) : '';
+  const actualWall    = actualWallEnc ? decodeURIComponent(actualWallEnc) : '';
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'שולחת...';
+  try {
+    const move = {
+      wig_id: wigId, action, zoho_status: zohoValue, description: desc, location: loc,
+      current_location: currentLoc || '',
+      planned_drawer: plannedDrawer,
+      actual_drawer: actualDrawer,
+      drawer_changed: !!(plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer),
+      planned_wall: plannedWall,
+      actual_wall: actualWall,
+      wall_changed: !!(plannedWall && actualWall && plannedWall !== actualWall),
+      timestamp: new Date().toISOString()
+    };
+    if (SEND_TO_BOOST) {
+      await fetch(WEBHOOK, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(move)
+      });
+    }
+    // The Apps Script applies the move to סטטוס פאות (queued like the scan log, so no signal does not lose it)
+    logMove(move);
+    doneTasks.set(String(wigId), Date.now());   // the task list shows it as done until the sheet lists catch up
+    // Remember where it went on display; a move into a drawer clears the wall record
+    if (actualWall !== '') logWall(wigId, plannedWall, actualWall);
+    else if (actualDrawer) logWall(wigId, '', '');
+
+    // Say clearly where the wig went (the drawer, when there is one)
+    let where = '';
+    if (actualDrawer) where = action === 'עדכון מגירה' ? `האחסון עודכן: ${actualDrawer}` : `הפאה הועברה לאחסון ${actualDrawer}`;
+    else if (zohoValue === 'פאה בתצוגה') where = action === 'מחיקת סטטוס חפיפה' ? 'סטטוס החפיפה נמחק' : 'הפאה הועברה לתצוגה';
+    else if (zohoValue === 'פאה במגירה') where = 'הפאה הועברה לאחסון';
+    const plannedNote = (plannedDrawer && actualDrawer && plannedDrawer !== actualDrawer)
+      ? `<div class="detail-row"><span class="dk">אחסון מתוכנן</span><span class="dv">${plannedDrawer}</span></div>` : '';
+    const wallShown = actualWall !== '' ? ((actualWall === plannedWall && placeText) ? placeText : `קיר ${actualWall}`) : placeText;
+    const placeNote = (!actualDrawer && zohoValue === 'פאה בתצוגה' && action !== 'מחיקת סטטוס חפיפה' && wallShown)
+      ? `<div class="detail-row"><span class="dk">מקום בתצוגה</span><span class="dv">${wallShown}</span></div>` : '';
+    const wallPlannedNote = (actualWall !== '' && plannedWall !== '' && actualWall !== plannedWall)
+      ? `<div class="detail-row"><span class="dk">קיר מתוכנן</span><span class="dv">קיר ${plannedWall}</span></div>` : '';
+    resultDiv.innerHTML = `
+      <div class="result-card c-success" style="text-align:center;">
+        ${wigBanner(wigId)}
+        <span class="status-badge">נשלח · נרשם בהצלחה</span>
+        <div class="result-action" style="font-size:26px;">✓ ${where || 'הפעולה נרשמה'}</div>
+        ${plannedNote}
+        ${placeNote}
+        ${wallPlannedNote}
+        <button class="btn-skip" onclick="reset()" style="margin-top:14px;">← סריקה הבאה</button>
+      </div>`;
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(reset, 5000);
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+    alert('שגיאה בשליחה — בדקי חיבור ונסי שוב');
+  }
+}
+
+// ---- Task list tab ----
+// Shows the two move lists ("לתצוגה" and "למגירה"). Tapping a wig opens exactly the same card as scanning it, so every
+// check and every message to Boost / the Apps Script stays the same. After the card is done, the app goes back to the list.
+let fromTaskList = false;          // the card on screen was opened from the task list
+const doneTasks = new Map();       // S/N -> time it was confirmed here (the sheet lists take a minute to catch up)
+const DONE_SHOW_MS = 15 * 60 * 1000;
+
+function showTab(name) {
+  const tasks = name === 'tasks';
+  document.getElementById('tasksPanel').classList.toggle('hidden', !tasks);
+  document.getElementById('scanPanel').classList.toggle('hidden', tasks);
+  document.getElementById('tabTasks').classList.toggle('active', tasks);
+  document.getElementById('tabScan').classList.toggle('active', !tasks);
+  if (tasks) loadTasks();
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function loadTasks() {
+  const list = document.getElementById('tasksList');
+  list.innerHTML = `<div class="loading-card"><div class="spinner"></div>טוענת משימות...</div>`;
+  const [dispRes, drawRes] = await Promise.all([
+    fetchCSV('לתצוגה', TO_DISPLAY_GID),
+    fetchCSV('למגירה', TO_DRAWER_GID)
+  ]);
+  const failed = [dispRes, drawRes].filter(r => r.error);
+  if (failed.length) {
+    list.innerHTML = `
+      <div class="result-card c-error">
+        <span class="status-badge">שגיאה</span>
+        <div class="result-action">לא ניתן לטעון את הרשימה</div>
+        ${failed.map(f => `<div class="err-detail"><strong>${escapeHtml(f.name)}</strong>: ${escapeHtml(f.error)}</div>`).join('')}
+        <button class="btn-skip" onclick="loadTasks()" style="margin-top:14px;">↻ נסי שוב</button>
+      </div>`;
+    return;
+  }
+  // Rows: A = S/N, C = drawer (לתצוגה: the drawer it is in now; למגירה: the drawer to put it in), D = wig code,
+  // E = wall ("11 – Lace Brown ..."; לתצוגה: the wall it goes to; למגירה: the wall it is on now).
+  // To display is sorted by drawer (staff walk bin by bin); to drawer by wall (staff walk wall by wall).
+  const now = Date.now();
+  for (const [id, t] of doneTasks) if (now - t > DONE_SHOW_MS) doneTasks.delete(id);
+  const clean = rows => rows.slice(1).filter(r => (r[0] || '').trim() !== '')
+    .map(r => ({ id: r[0].trim(), drawer: normalizeDrawer(r[2]), code: (r[3] || '').trim(),
+                 wall: String(r[4] || '').trim().split(/\s+[–—-]\s+/)[0] }));   // keep only the wall number
+  const byKey = key => (a, b) => (a[key] || '~').localeCompare(b[key] || '~', 'en', { numeric: true }) || a.id.localeCompare(b.id, 'en', { numeric: true });
+  const toDisplay = clean(dispRes.rows).sort(byKey('drawer')), toDrawer = clean(drawRes.rows).sort(byKey('wall'));
+
+  const row = (t, kind) => {
+    const done = doneTasks.has(t.id);
+    const where = done ? '✓ בוצע'
+      : kind === 'to-display' ? (t.wall ? `← קיר ${escapeHtml(t.wall)}` : '← תצוגה')
+      : (t.drawer ? `← אחסון ${escapeHtml(t.drawer)}` : '← אחסון (לבחור)');
+    const fromPlace = kind === 'to-display' ? (t.drawer ? `מאחסון ${t.drawer}` : '') : (t.wall ? `מקיר ${t.wall}` : '');
+    const from = (fromPlace && !done) ? ` · ${escapeHtml(fromPlace)}` : '';
+    return `
+      <button class="task-row ${kind}${done ? ' done' : ''}" onclick="openTask('${escapeHtml(t.id).replace(/\\/g, '')}')">
+        <span><span class="sn">${escapeHtml(t.id)}</span><span class="code">${escapeHtml(t.code)}${from}</span></span>
+        <span class="where">${where}</span>
+      </button>`;
+  };
+  const section = (title, items, kind) => {
+    const open = items.filter(t => !doneTasks.has(t.id)).length;
+    return `
+      <div class="task-section">
+        <div class="task-head"><span>${title}</span><span class="count">${open} נשארו</span></div>
+        ${items.length ? items.map(t => row(t, kind)).join('') : '<div class="task-empty">אין משימות ✓</div>'}
+      </div>`;
+  };
+  list.innerHTML = section('להעביר לתצוגה', toDisplay, 'to-display') + section('להעביר לאחסון', toDrawer, 'to-drawer')
+    + (doneTasks.size ? '<p class="hint" style="max-width:440px;">פאות שסומנו "✓ בוצע" יורדו מהרשימה כשהטבלה תתעדכן (עד כמה דקות)</p>' : '');
+}
+
+// Tap on a wig in the list = the same as scanning it
+function openTask(id) {
+  if (!/^\d+$/.test(id)) return;
+  fromTaskList = true;
+  entryMethod = 'רשימת משימות';
+  showTab('scan');
+  lookup(id);
+}
+
+function reset() {
+  if (fromTaskList) {          // the card was opened from the list: go back to it
+    fromTaskList = false;
+    resultDiv.innerHTML = '';
+    showTab('tasks');
+    return;
+  }
+  resultDiv.innerHTML = '';
+  wigInput.value = '';
+  wigInput.focus();
+  window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+// ---- Barcode scanning ----
+// Some phones (rugged ones especially) have several rear cameras: the main one plus wide / macro / night-vision ones.
+// Asking only for "the rear camera" can hand the page one of the extra ones, which shows a black picture.
+// So the app lists the cameras, puts the main rear one first, switches by itself if the picture is black,
+// remembers the camera that worked on this phone, and has a "switch camera" button. The name of the camera
+// in use is shown under the picture (useful when testing a new kind of phone).
+let html5QrCode = null;
+let scannerRunning = false;
+let cameras = [];             // [{ id, label }], best first
+let cameraIndex = 0;          // which one is showing
+let cameraToken = 0;          // cancels the "is the picture black?" check when the camera changes or the scanner closes
+let autoSwitchCount = 0;      // automatic switches since the scanner was opened (so it never loops)
+const CAMERA_KEY = 'wigCameraId';   // the camera that worked on this phone
+const CAM_CHECK_MS = 1500;          // how long to wait before looking at the picture, and between looks
+const CAM_CHECKS = 3;               // how many looks before deciding the picture is black
+
+// Back cameras first; names that look like an extra camera (wide, macro, infrared, night...) go after the main ones.
+function sortCameras(list) {
+  const isBack  = c => /back|rear|environment|world/i.test(c.label || '');
+  const isExtra = c => /ultra|wide|macro|depth|tele|thermal|infra|\bir\b|night|mono/i.test(c.label || '');
+  const rank = c => (isBack(c) ? 0 : 2) + (isExtra(c) ? 1 : 0);
+  return list.map((c, i) => ({ id: c.id, label: c.label || '', i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+}
+
+// true = black picture, false = there is a picture, null = cannot tell (yet)
+function pictureIsBlack() {
+  try {
+    const v = document.querySelector('#qr-reader video');
+    if (!v || !v.videoWidth) return null;
+    const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, 24, 24);
+    const d = g.getImageData(0, 0, 24, 24).data;
+    let max = 0;
+    for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
+    return max < 12;
+  } catch (e) { return null; }
+}
+
+function showCameraInfo() {
+  const cam = cameras[cameraIndex];
+  document.getElementById('scanCamLabel').textContent = cam
+    ? `מצלמה ${cameraIndex + 1} מתוך ${cameras.length}: ${cam.label || cam.id}`
+    : 'מצלמה אחורית (ברירת מחדל)';
+  document.getElementById('scanSwitchBtn').style.display = cameras.length > 1 ? 'block' : 'none';
+}
+
+// The scan box is most of the picture's width: a barcode is read only if the whole of it (with the blank margin at
+// each end) is inside the box, and the old fixed 260 x 160 box cut off any barcode held close to the phone.
+function scanBox(w, h) {
+  return { width: Math.max(50, Math.floor(w * 0.9)), height: Math.max(50, Math.floor(Math.min(h * 0.6, w * 0.5))) };
+}
+
+async function startCamera() {
+  const token = ++cameraToken;
+  const cam = cameras[cameraIndex];
+  await html5QrCode.start(
+    cam ? cam.id : { facingMode: 'environment' },
+    { fps: 10, qrbox: scanBox },
+    onScanSuccess,
+    () => {} // ignore per-frame "not found" errors
+  );
+  scannerRunning = true;
+  showCameraInfo();
+  watchPicture(token);
+}
+
+// Look at the picture a few times; if it stays black, try the next camera (once round, never forever)
+async function watchPicture(token) {
+  let last = null;
+  for (let n = 0; n < CAM_CHECKS; n++) {
+    await new Promise(r => setTimeout(r, CAM_CHECK_MS));
+    if (token !== cameraToken || !scannerRunning) return;          // switched or closed meanwhile
+    last = pictureIsBlack();
+    if (last === false) {                                           // a real picture: remember this camera
+      const cam = cameras[cameraIndex];
+      if (cam) { try { localStorage.setItem(CAMERA_KEY, cam.id); } catch (e) {} }
+      return;
+    }
+  }
+  if (last !== true) return;     // could not tell (no picture size yet / the browser would not let us look): leave it alone
+  if (token !== cameraToken || !scannerRunning) return;
+  const errEl = document.getElementById('scanError');
+  if (cameras.length > 1 && autoSwitchCount < cameras.length - 1) {
+    autoSwitchCount++;
+    errEl.textContent = 'התמונה שחורה — עוברת למצלמה הבאה...';
+    cameraIndex = (cameraIndex + 1) % cameras.length;
+    await restartCamera();
+    if (token !== cameraToken) errEl.textContent = '';
+  } else {
+    errEl.textContent = 'התמונה נשארת שחורה — נסי "החלפת מצלמה", ובדקי שאין כיסוי על העדשה';
+  }
+}
+
+async function restartCamera() {
+  const errEl = document.getElementById('scanError');
+  try { if (scannerRunning) await html5QrCode.stop(); } catch (e) {}
+  scannerRunning = false;
+  try { await startCamera(); }
+  catch (e) { errEl.textContent = 'לא ניתן להפעיל את המצלמה הזו — נסי "החלפת מצלמה"'; showCameraInfo(); }
+}
+
+async function switchCamera() {
+  if (cameras.length < 2) return;
+  document.getElementById('scanError').textContent = '';
+  cameraIndex = (cameraIndex + 1) % cameras.length;
+  autoSwitchCount = cameras.length;     // the person chose: no more automatic switching
+  try { localStorage.setItem(CAMERA_KEY, cameras[cameraIndex].id); } catch (e) {}
+  await restartCamera();
+}
+
+async function openScanner() {
+  const overlay = document.getElementById('scanOverlay');
+  const errEl = document.getElementById('scanError');
+  errEl.textContent = '';
+  document.getElementById('scanCamLabel').textContent = '';
+  overlay.classList.remove('hidden');
+  autoSwitchCount = 0;
+
+  if (typeof Html5Qrcode === 'undefined') {
+    errEl.textContent = 'ספריית הסריקה לא נטענה — בדקי חיבור לאינטרנט ונסי שוב';
+    return;
+  }
+
+  try {
+    // Use the phone's own barcode reader where there is one (Android Chrome): faster and better with small barcodes
+    html5QrCode = new Html5Qrcode('qr-reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    let list = [];
+    try { list = await Html5Qrcode.getCameras(); } catch (e) { list = []; }
+    cameras = sortCameras(list || []);
+    let remembered = '';
+    try { remembered = localStorage.getItem(CAMERA_KEY) || ''; } catch (e) {}
+    const found = cameras.findIndex(c => c.id === remembered);
+    cameraIndex = found >= 0 ? found : 0;
+    if (found >= 0) autoSwitchCount = cameras.length;   // it worked here before: do not second-guess it
+    // If a camera cannot even start, try the next one before giving up
+    let started = false, lastError = null;
+    for (let tries = 0; tries < Math.max(cameras.length, 1) && !started; tries++) {
+      try { await startCamera(); started = true; }
+      catch (e) {
+        lastError = e;
+        if (cameras.length < 2) break;
+        cameraIndex = (cameraIndex + 1) % cameras.length;
+      }
+    }
+    if (!started) throw lastError;
+  } catch (e) {
+    errEl.textContent = 'לא ניתן לגשת למצלמה — ודאי שאישרת הרשאת מצלמה לדפדפן';
+    showCameraInfo();     // so the switch button is there if there is another camera to try
+  }
+}
+
+async function closeScanner() {
+  const overlay = document.getElementById('scanOverlay');
+  cameraToken++;                                  // stops any picture check that is still waiting
+  if (html5QrCode && scannerRunning) {
+    try { await html5QrCode.stop(); html5QrCode.clear(); } catch(e) {}
+    scannerRunning = false;
+  }
+  overlay.classList.add('hidden');
+}
+
+function onScanSuccess(decodedText) {
+  const digits = (decodedText || '').replace(/\D/g, '');
+  if (!digits) return;
+  closeScanner();
+  wigInput.value = digits;
+  entryMethod = 'מצלמה';
+  lookup();
+}
+</script>
+</body>
+</html>
